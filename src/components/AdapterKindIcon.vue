@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import CompactTooltip from './CompactTooltip.vue';
 import type { AdapterInfo } from '@/types';
 
-const props = defineProps<{ adapter: AdapterInfo | null; compactTip?: boolean }>();
+const props = defineProps<{ adapter: AdapterInfo | null; compactTip?: boolean; hideTip?: boolean }>();
 
 const adapterKind = computed(() => {
 	const identity = `${props.adapter?.name ?? ''} ${props.adapter?.description ?? ''}`.toLowerCase();
@@ -33,12 +33,12 @@ const adapterKind = computed(() => {
 </script>
 
 <template>
-	<CompactTooltip :text="compactTip ? adapterKind.label : undefined">
+	<CompactTooltip :text="compactTip && !hideTip ? adapterKind.label : undefined">
 		<span
 			class="adapter-kind-icon"
 			:class="['kind-' + adapterKind.kind, { 'is-disconnected': adapter?.status !== 'connected' }]"
 			role="img"
-			:title="compactTip ? undefined : adapterKind.label"
+			:title="compactTip || hideTip ? undefined : adapterKind.label"
 			:aria-label="adapterKind.label">
 			<svg v-if="adapterKind.kind === 'wired'" viewBox="0 0 24 24" aria-hidden="true">
 				<rect x="4" y="4" width="16" height="16" rx="3" />

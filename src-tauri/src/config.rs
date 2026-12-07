@@ -55,7 +55,7 @@ pub fn load_startup_config() -> AppConfig {
     } else {
         std::env::var_os("APPDATA").map(|app_data| {
             PathBuf::from(app_data)
-                .join("com.jamhoo.ipswitcher")
+                .join("com.jamhoo.ipswitcherpro")
                 .join("config.json")
         })
     };
@@ -73,7 +73,7 @@ pub fn save_startup_config(config: &AppConfig) -> Result<(), String> {
     } else {
         std::env::var_os("APPDATA").map(|app_data| {
             PathBuf::from(app_data)
-                .join("com.jamhoo.ipswitcher")
+                .join("com.jamhoo.ipswitcherpro")
                 .join("config.json")
         })
     }

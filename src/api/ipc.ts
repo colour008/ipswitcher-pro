@@ -17,6 +17,7 @@ import type {
   DnsTransport,
   DnsCustomItem,
   IspDnsInfo,
+  SystemStatus,
 } from "@/types";
 
 export const listAdapters = (force: boolean) =>
@@ -95,17 +96,6 @@ export const setInterfaceMetric = (name: string, ifIndex: number | null, autoMet
 export const openNetworkConnections = () =>
   invoke<void>("open_network_connections");
 
-export const runDiagnostic = (
-  taskId: string,
-  preset: string,
-  target: string | null,
-  extraArgs: string[]
-) =>
-  invoke<void>("run_diagnostic", { taskId, preset, target, extraArgs });
-
-export const stopDiagnostic = (taskId: string) =>
-  invoke<void>("stop_diagnostic", { taskId });
-
 export const listScanSubnets = (adapter: string, ifIndex: number) =>
   invoke<string[]>("list_scan_subnets", { adapter, ifIndex });
 
@@ -138,8 +128,12 @@ export const shouldPromptAdmin = () => invoke<boolean>("should_prompt_admin");
 
 export const getConfig = () => invoke<AppConfig>("get_config");
 
-export const saveConfig = (config: AppConfig, trafficMonitorEnabled?: boolean) =>
-  invoke<void>("save_config_cmd", { config, trafficMonitorEnabled });
+export const saveConfig = (
+  config: AppConfig,
+  trafficMonitorEnabled?: boolean,
+  systemStatusEnabled?: boolean,
+) =>
+  invoke<void>("save_config_cmd", { config, trafficMonitorEnabled, systemStatusEnabled });
 
 export const onTrafficMonitorChanged = (cb: (enabled: boolean) => void) =>
   listen<boolean>("traffic-monitor-changed", (e) => cb(e.payload));
@@ -204,20 +198,51 @@ export function onConfigChanged(cb: () => void): Promise<UnlistenFn> {
   return listen("config-changed", () => cb());
 }
 
-export type DiagLinePayload = { task_id: string; line: string };
-export type DiagDonePayload = { task_id: string; code: number };
 export type TrayResultPayload = { ok: boolean; message: string };
 
-export function onDiagLine(
-  cb: (p: DiagLinePayload) => void
+/** 启动 ConPTY 交互式终端会话 */
+export const ptyStart = (ptyId: string, cols: number, rows: number) =>
+  invoke<void>("pty_start", { ptyId, cols, rows });
+
+/** 把键入内容写入终端 stdin */
+export const ptyWrite = (ptyId: string, data: string) =>
+  invoke<void>("pty_write", { ptyId, data });
+
+/** 同步终端尺寸到伪控制台 */
+export const ptyResize = (ptyId: string, cols: number, rows: number) =>
+  invoke<void>("pty_resize", { ptyId, cols, rows });
+
+/** 终止终端会话 */
+export const ptyStop = (ptyId: string) =>
+  invoke<void>("pty_stop", { ptyId });
+
+/** 查询会话 shell 是否仍有存活的后代命令进程（命令是否在运行） */
+export const ptyHasChild = (ptyId: string) =>
+  invoke<boolean>("pty_has_child", { ptyId });
+
+/** 枚举系统已安装的字体族名（供诊断终端选择） */
+export const listSystemFonts = () => invoke<string[]>("list_system_fonts");
+
+/** 读取后台采样线程最近一次的本机系统状态快照 */
+export const getSystemStatus = () => invoke<SystemStatus>("get_system_status");
+
+/** 同步本机状态采集的运行态激活：窗口最小化/隐藏时暂停，可见时恢复 */
+export const setSystemStatusActive = (active: boolean) =>
+  invoke<void>("set_system_status_active", { active });
+
+export type PtyOutputPayload = { pty_id: string; data: string };
+export type PtyExitPayload = { pty_id: string; code: number };
+
+export function onPtyOutput(
+  cb: (p: PtyOutputPayload) => void
 ): Promise<UnlistenFn> {
-  return getCurrentWindow().listen<DiagLinePayload>("diag-line", (e) => cb(e.payload));
+  return getCurrentWindow().listen<PtyOutputPayload>("pty-output", (e) => cb(e.payload));
 }
 
-export function onDiagDone(
-  cb: (p: DiagDonePayload) => void
+export function onPtyExit(
+  cb: (p: PtyExitPayload) => void
 ): Promise<UnlistenFn> {
-  return getCurrentWindow().listen<DiagDonePayload>("diag-done", (e) => cb(e.payload));
+  return getCurrentWindow().listen<PtyExitPayload>("pty-exit", (e) => cb(e.payload));
 }
 
 export function onTrayApplyResult(

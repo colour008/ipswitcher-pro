@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useId, watch } from 'vue';
 import { ElMessage, ElMessageBox, type TooltipInstance } from 'element-plus';
 import AdapterKindIcon from './AdapterKindIcon.vue';
+import AdapterIdentity from './AdapterIdentity.vue';
 import AddressRollValue from './AddressRollValue.vue';
 import CompactTooltip from './CompactTooltip.vue';
 import ProtocolSwitch from './ProtocolSwitch.vue';
@@ -89,12 +90,11 @@ const profileCards = computed(() => appConfig.value.profiles.map((profile) => ({
 const profilePreviewTips = ref<TooltipInstance[]>([]);
 const {
   containerRef: profileListRef,
-  indicatorRef: indicatorEl,
-  refresh: syncProfileIndicator,
+  indicatorRef: profileIndicatorRef,
 } = useBubbleIndicator({
   direction: 'vertical',
-  activeSelector: '.profile-item.active',
-  watchSources: () => [profileId.value, appConfig.value.profiles],
+  activeSelector: '.profile-item.is-loaded',
+  watchSources: () => [profileId.value, profileCards.value],
 });
 const ipv4ListHint = '多项用顿号、逗号或换行分隔。掩码可共用一个，或按 IP 顺序填写。';
 const nameTouched = ref(false);
@@ -664,6 +664,40 @@ const ipFamilies = [
 ] as const;
 
 const adapterAddresses = computed(() => adapterIpv4Rows(adapter.value));
+const currentProfileId = computed(() => {
+  const current = adapter.value;
+  if (current?.dhcp_enabled == null) return undefined;
+  if (current.dhcp_enabled) {
+    return current.ipv4_dns_mode === 'static' ? undefined
+        : appConfig.value.profiles.find((profile) => profile.mode === 'dhcp')?.id;
+  }
+
+  const masks = new Map(adapterAddresses.value.map(({ ip, mask }) => [ip, mask]));
+  const advanced = current.advanced_ipv4;
+  const gateways = new Map(advanced?.gateways.map(({ gateway, metric }) => [gateway, metric]));
+  if (!gateways.size && current.gateway) gateways.set(current.gateway, null);
+
+  return profileCards.value.find(({ profile, addresses, addressError }) => {
+    if (profile.mode !== 'static' || addressError || !addresses.length || addresses.length !== masks.size
+        || addresses.some(({ ip, mask }) => masks.get(ip) !== mask)) return false;
+
+    const expectedGateways = new Map(profile.extra_gateways?.map(({ gateway, metric }) => [gateway.trim(), metric]));
+    const primaryGateway = profile.gateway?.trim();
+    if (primaryGateway) expectedGateways.set(primaryGateway, null);
+    if (expectedGateways.size !== gateways.size) return false;
+    for (const [gateway, metric] of expectedGateways) {
+      if (!gateways.has(gateway) || (metric != null && gateways.get(gateway) !== metric)) return false;
+    }
+
+    if (profile.auto_metric != null && profile.auto_metric !== advanced?.auto_metric) return false;
+    if (profile.auto_metric !== true && profile.interface_metric != null
+        && (advanced?.auto_metric !== false || profile.interface_metric !== advanced.interface_metric)) return false;
+
+    // 固定 IP 配置未填写首选 DNS 时，套用会保留网卡原有的 DNS。
+    const dns1 = profile.dns1?.trim();
+    return !dns1 || (dns1 === current.dns[0] && (profile.dns2?.trim() ?? '') === (current.dns[1] ?? ''));
+  })?.profile.id;
+});
 const ipv6Addresses = computed(() => {
   const a = adapter.value;
   return (a?.ipv6 ?? []).map((ip, index) => {
@@ -1033,14 +1067,9 @@ async function saveProfile() {
     <div class="panel current-card">
       <div class="current-head">
         <div class="current-info">
-          <div class="current-title">
-            <AdapterKindIcon :adapter="adapter" />
-            <span class="current-name">{{ adapter?.name || '未选择网卡' }}</span>
-            <CompactTooltip v-if="adapter?.description" :text="adapter.description">
-              <span class="current-sub">（{{ adapter.description }}）</span>
-            </CompactTooltip>
+          <AdapterIdentity :adapter="adapter">
             <ProtocolSwitch v-model="ipFamily" class="ip-family-switch" :options="ipFamilies" label="协议族切换" />
-          </div>
+          </AdapterIdentity>
         </div>
         <CompactTooltip text="复制网卡及网络信息">
           <button
@@ -1217,11 +1246,7 @@ async function saveProfile() {
         </div>
 
         <div v-if="appConfig.profiles.length" ref="profileListRef" class="profile-list">
-          <div
-              ref="indicatorEl"
-              class="profile-indicator"
-              aria-hidden="true"
-          ></div>
+          <div ref="profileIndicatorRef" class="list-selection-indicator" aria-hidden="true"></div>
           <el-tooltip
               v-for="{ profile: p, label, count, addresses, addressError } in profileCards"
               :key="p.id"
@@ -1267,12 +1292,15 @@ async function saveProfile() {
               </div>
             </template>
             <div
-                class="profile-item" :class="{ active: profileId === p.id }"
-                tabindex="0" role="group" :aria-label="p.name"
+                class="profile-item" :class="{ 'is-loaded': profileId === p.id }"
+                tabindex="0" role="group" :aria-label="p.name" :aria-current="currentProfileId === p.id ? 'true' : undefined"
                 @click="selectProfile(p.id)" @keydown.enter.self.prevent="selectProfile(p.id)"
                 @keydown.space.self.prevent="selectProfile(p.id)">
+              <div class="profile-title">
+                <span class="profile-name">{{ p.name }}</span>
+                <span v-if="currentProfileId === p.id" class="profile-current-status">正在使用</span>
+              </div>
               <div class="profile-meta">
-                <div class="profile-name">{{ p.name }}</div>
                 <div v-if="p.mode === 'dhcp'" class="profile-sub muted">DHCP 自动获取</div>
                 <template v-else>
                   <div class="profile-sub muted">{{ label }}</div>
@@ -1680,30 +1708,6 @@ async function saveProfile() {
   flex: 1;
   min-width: 0;
 }
-.current-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 650;
-}
-.current-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.current-sub {
-  flex: 0 1 auto;
-  max-width: 62%;
-  min-width: 0;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .ip-family-switch {
   margin-left: 2px;
 }
@@ -1901,7 +1905,7 @@ async function saveProfile() {
 .static-address-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 10px;
+  gap: 2px 20px;
 }
 .form-grid {
   row-gap: 8px;
@@ -2038,17 +2042,21 @@ async function saveProfile() {
 .dns-input :deep(.el-input__inner) {
   color: var(--input-text);
 }
+.mode-radio{
+  margin-top: 8px;
+}
+
 .dns-section {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 6px;
+  margin: 12px 0 8px 4px;
 }
 .dns-section-title {
   flex: none;
   font-size: 12px;
   font-weight: 500;
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 .dns-section::after {
   content: '';
@@ -2109,43 +2117,26 @@ async function saveProfile() {
   overflow-y: auto;
   overflow-x: hidden;
 }
-.profile-indicator {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 0;
-  height: 0;
-  opacity: 0;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 14%, transparent);
-  transform-origin: center center;
-  will-change: transform, height, opacity;
-  pointer-events: none;
-}
 .profile-item {
   position: relative;
   z-index: 1;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  column-gap: 6px;
   min-width: 0;
   border: 1px solid var(--panel-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--list-row-radius);
   padding: 8px;
   background: transparent;
   cursor: pointer;
-  transition: border-color 0.15s;
+  transition: background-color 0.15s, border-color 0.15s;
 }
-.profile-item:hover {
-  border-color: var(--accent);
+.profile-item:hover:not(.is-loaded) {
+  background-color: var(--list-hover-bg);
+  border-color: var(--list-hover-border);
 }
-/* 选中项边框由跟随指示器承担，自身边框透明，避免圆角处内外双线 */
-.profile-item.active,
-.profile-item.active:hover {
+.profile-item.is-loaded {
   border-color: transparent;
 }
 .profile-item:focus-visible {
@@ -2224,19 +2215,32 @@ async function saveProfile() {
   display: block;
 }
 .profile-meta {
-  position: relative;
-  z-index: 1;
-  flex: 1;
   min-width: 0;
 }
+.profile-title {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 .profile-name {
+  min-width: 0;
   font-weight: 600;
   font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.profile-current-status {
+  flex: none;
+  color: color-mix(in srgb, var(--text-secondary) 80%, var(--text-primary));
+  font-size: 10px;
+  font-weight: 550;
+  white-space: nowrap;
+}
 .profile-sub {
+  color: var(--list-secondary-text);
   font-size: 12px;
   margin-top: 2px;
   line-height: 1.35;
@@ -2244,9 +2248,7 @@ async function saveProfile() {
   word-break: break-all;
 }
 .profile-ops {
-  position: relative;
-  z-index: 1;
-  flex-shrink: 0;
+  justify-self: end;
   display: flex;
   align-items: center;
   gap: 0;
@@ -2832,6 +2834,7 @@ async function saveProfile() {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .profile-item,
   .adv-records,
   .adv-table td,
   .adv-section-action.el-button,
@@ -2840,8 +2843,7 @@ async function saveProfile() {
   .adv-reveal-enter-active,
   .adv-reveal-leave-active,
   .adv-reveal-enter-active .adv-editor-clip,
-  .adv-reveal-leave-active .adv-editor-clip,
-  .profile-indicator {
+  .adv-reveal-leave-active .adv-editor-clip {
     transition: none;
   }
 }

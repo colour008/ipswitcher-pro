@@ -19,6 +19,8 @@ export interface AdapterInfo {
   ipv6_dns: string[];
   /** 单网卡高级 IPv4 配置：多地址、多网关与跃点数（只读快照） */
   advanced_ipv4?: AdvancedIpv4Config | null;
+  /** 是否为物理硬件适配器；false 为虚拟/软件适配器，null 表示读取不到，前端按名称/描述关键字兜底 */
+  physical_adapter?: boolean | null;
 }
 
 /** 单个 IPv4 静态地址（地址 + 子网掩码） */
@@ -85,6 +87,8 @@ export interface AppConfig {
   autostart?: boolean | null;
   widget_visible?: boolean | null;
   traffic_monitor_enabled?: boolean | null;
+  /** 是否采集并展示本机状态（CPU/内存/GPU/磁盘），缺省 true */
+  system_status_enabled?: boolean | null;
   widget_adapter?: string | null;
   widget_opacity?: number | null;
   widget_width?: number | null;
@@ -103,6 +107,39 @@ export interface AppConfig {
   /** 勾选后不再自动弹出更新提示，仅在设置齿轮保留红点；手动检查更新仍可打开弹窗 */
   update_snoozed?: boolean | null;
   elevate_on_startup?: boolean | null;
+  /** 网卡列表是否显示虚拟/软件适配器；缺省 false（默认隐藏） */
+  show_virtual_adapters?: boolean | null;
+  /** 诊断页快捷命令库（内置预设 + 用户自定义） */
+  diag_commands?: DiagCommand[];
+  /** 被用户隐藏的内置诊断命令 id 列表（持久化，可恢复） */
+  hidden_builtin?: string[];
+  /** 诊断终端选用的字体族名；缺省/为空时使用内置等宽与图标回退栈 */
+  terminal_font?: string | null;
+  /** 诊断终端字号，缺省为 12px */
+  terminal_font_size?: number | null;
+  /** 终端光标样式：block（砖块）/ bar（细线）/ underline（下划线） */
+  terminal_cursor_style?: string | null;
+  /** 终端光标是否始终闪烁 */
+  terminal_cursor_blink?: boolean | null;
+  /** 终端光标颜色（CSS 颜色值）；缺省使用主题光标色 */
+  terminal_cursor_color?: string | null;
+}
+
+/** 诊断快捷命令条目（内置预设 + 用户自定义） */
+export interface DiagCommand {
+  id: string;
+  /** 界面展示名称 */
+  name: string;
+  /** 命令模板，可用 `{target}` 占位目标地址 */
+  command: string;
+  /** 是否需要目标参数 */
+  need_target?: boolean;
+  /** 默认目标地址 */
+  default_target?: string | null;
+  /** 命令自带的附加参数（追加在命令行末尾） */
+  extra_args?: string | null;
+  /** 内置预设（界面上不允许删除） */
+  builtin?: boolean;
 }
 
 export interface ScanHostResult {
@@ -250,4 +287,30 @@ export interface IspDnsInfo {
   dhcp_enabled: boolean | null;
   dns_list: string[];
   source: 'dhcp' | 'interface_dhcp_config' | 'none';
+}
+
+/** 单个磁盘分区占用快照（与 Rust 侧 DiskUsage 对应） */
+export interface DiskUsage {
+  /** 盘符，如 `C:` */
+  name: string;
+  used: number;
+  total: number;
+}
+
+/** 本机系统状态快照（侧边栏监控卡，2 秒轮询） */
+export interface SystemStatus {
+  host_name: string;
+  os_name: string;
+  /** 系统代际：win11 / win10，用于选择对应 Windows 图标 */
+  os_family: string;
+  cpu_usage: number;
+  /** CPU 型号名称；读取不到时为空串 */
+  cpu_name: string;
+  mem_used: number;
+  mem_total: number;
+  /** 显卡型号名称；读取不到时为空串 */
+  gpu_name: string;
+  /** GPU 3D 引擎聚合占用率（0~100） */
+  gpu_usage: number;
+  disks: DiskUsage[];
 }

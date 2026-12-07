@@ -4,7 +4,7 @@ use std::process::Command;
 use tauri::{menu::CheckMenuItem, AppHandle, Manager};
 
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-const VALUE_NAME: &str = "IPSwitcher";
+const VALUE_NAME: &str = "IPSwitcherPro";
 
 /// 托盘「开机自启」勾选项句柄，用于设置面板/命令切换时同步勾选状态
 pub struct AutostartMenu(pub CheckMenuItem<tauri::Wry>);

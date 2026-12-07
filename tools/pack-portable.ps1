@@ -9,7 +9,8 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $releaseExe = Join-Path $root "src-tauri\target\release\IPSwitcher.exe"
-$setupExe = Join-Path $root "src-tauri\target\release\bundle\nsis\IPSwitcher_${Version}_x64-setup.exe"
+$setupSource = Get-ChildItem (Join-Path $root "src-tauri\target\release\bundle\nsis\*-setup.exe") -ErrorAction SilentlyContinue |
+	Sort-Object LastWriteTime | Select-Object -Last 1
 
 if (-not (Test-Path $releaseExe)) {
 	throw "未找到免安装 exe：$releaseExe，请先执行 npm run app:build"
@@ -23,15 +24,15 @@ New-Item -ItemType Directory -Path $dir -Force | Out-Null
 Copy-Item $releaseExe (Join-Path $dir "IPSwitcher.exe") -Force
 
 # 2. NSIS 安装包
-if (Test-Path $setupExe) {
-	Copy-Item $setupExe (Join-Path $dir "IPSwitcher_${Version}_x64-setup.exe") -Force
+if ($setupSource) {
+	Copy-Item $setupSource.FullName (Join-Path $dir "IPSwitcherPro_${Version}_x64-setup.exe") -Force
 } else {
-	Write-Warning "未找到 NSIS 安装包：$setupExe"
+	Write-Warning "未找到 NSIS 安装包（bundle/nsis/*-setup.exe）"
 }
 
 # 3. 绿色便携包：exe + portable.marker + 默认空配置 -> zip
 $stageDir = Join-Path $root "dist-portable"
-$stageAppDir = Join-Path $stageDir "IPSwitcher"
+$stageAppDir = Join-Path $stageDir "IPSwitcherPro"
 if (Test-Path $stageDir) { Remove-Item $stageDir -Recurse -Force }
 New-Item -ItemType Directory -Path $stageAppDir -Force | Out-Null
 Copy-Item $releaseExe (Join-Path $stageAppDir "IPSwitcher.exe")
@@ -57,7 +58,7 @@ $defaultConfig = [ordered]@{
 $json = $defaultConfig | ConvertTo-Json -Depth 6
 [IO.File]::WriteAllText((Join-Path $stageAppDir "config.json"), $json, (New-Object System.Text.UTF8Encoding($false)))
 
-$zipPath = Join-Path $dir "IPSwitcher_v${Version}_portable.zip"
+$zipPath = Join-Path $dir "IPSwitcherPro_v${Version}_portable.zip"
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 Compress-Archive -Path $stageAppDir -DestinationPath $zipPath -CompressionLevel Optimal -Force
 

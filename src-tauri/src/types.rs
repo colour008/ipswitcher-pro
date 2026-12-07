@@ -35,6 +35,9 @@ pub struct AdapterInfo {
     /// 单网卡高级 IPv4 配置：多地址、多网关与跃点数（只读快照，供高级设置面板展示）
     #[serde(default)]
     pub advanced_ipv4: Option<AdvancedIpv4Config>,
+    /// 是否为物理硬件适配器；false 表示虚拟/软件适配器，None 表示读取不到，前端按名称/描述关键字兜底
+    #[serde(default)]
+    pub physical_adapter: Option<bool>,
 }
 
 /// 单个 IPv4 静态地址（地址 + 子网掩码）
@@ -126,6 +129,9 @@ pub struct AppConfig {
     /// 是否监控流量（缺省 true），同时控制主窗口和挂件
     #[serde(default)]
     pub traffic_monitor_enabled: Option<bool>,
+    /// 是否采集并展示本机状态（缺省 true）；关闭后后台停止采样
+    #[serde(default)]
+    pub system_status_enabled: Option<bool>,
     /// 挂件选中的网卡接口别名
     #[serde(default)]
     pub widget_adapter: Option<String>,
@@ -162,6 +168,52 @@ pub struct AppConfig {
     /// 旧版本保存在配置中的扫描历史，迁移成功后从配置中移除。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub host_history: Vec<HostHistory>,
+    /// 网卡列表是否显示虚拟/软件适配器；缺省 false（默认隐藏）
+    #[serde(default)]
+    pub show_virtual_adapters: Option<bool>,
+    /// 诊断页快捷命令库（内置预设 + 用户自定义）
+    #[serde(default)]
+    pub diag_commands: Vec<DiagCommand>,
+    /// 被用户隐藏的内置诊断命令 id 列表（持久化，可恢复）
+    #[serde(default)]
+    pub hidden_builtin: Vec<String>,
+    /// 诊断终端选用的字体族名；缺省/为空时使用内置等宽与图标回退栈
+    #[serde(default)]
+    pub terminal_font: Option<String>,
+    /// 诊断终端字号；缺省 12px
+    #[serde(default)]
+    pub terminal_font_size: Option<u8>,
+    /// 终端光标样式：block（砖块）/ bar（细线）/ underline（下划线）；缺省 block
+    #[serde(default)]
+    pub terminal_cursor_style: Option<String>,
+    /// 终端光标是否始终闪烁；缺省 true
+    #[serde(default)]
+    pub terminal_cursor_blink: Option<bool>,
+    /// 终端光标颜色（CSS 颜色值）；缺省使用主题光标色
+    #[serde(default)]
+    pub terminal_cursor_color: Option<String>,
+}
+
+/// 诊断快捷命令条目：内置预设与用户自定义共用同一结构。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiagCommand {
+    pub id: String,
+    /// 界面展示名称
+    pub name: String,
+    /// 命令模板，可用 `{target}` 占位目标地址
+    pub command: String,
+    /// 是否需要目标参数
+    #[serde(default)]
+    pub need_target: bool,
+    /// 默认目标地址
+    #[serde(default)]
+    pub default_target: Option<String>,
+    /// 命令自带的附加参数（追加在命令行末尾）
+    #[serde(default)]
+    pub extra_args: Option<String>,
+    /// 内置预设（界面上不允许删除）
+    #[serde(default)]
+    pub builtin: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

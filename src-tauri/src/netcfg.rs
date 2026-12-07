@@ -60,6 +60,7 @@ const LIST_SCRIPT: &str = r#"$ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $nics = Get-NetAdapter | Select-Object Name, InterfaceDescription, Status, AdminStatus, MacAddress, LinkSpeed, InterfaceGuid, ifIndex
 $wmi = @(Get-CimInstance Win32_NetworkAdapterConfiguration)
+$netAdapters = @(Get-CimInstance Win32_NetworkAdapter)
 $v6addrs = @(Get-NetIPAddress -AddressFamily IPv6 -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceIndex -ne 0 })
 $v6routes = @(Get-NetRoute -AddressFamily IPv6 -DestinationPrefix '::/0' -ErrorAction SilentlyContinue)
 $v6dns = @(Get-DnsClientServerAddress -AddressFamily IPv6 -ErrorAction SilentlyContinue)
@@ -67,6 +68,7 @@ $v4routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -E
 $v4ifaces = @(Get-NetIPInterface -AddressFamily IPv4 -ErrorAction SilentlyContinue)
 $result = foreach ($n in $nics) {
   $w = $wmi | Where-Object { $_.InterfaceIndex -eq $n.ifIndex } | Select-Object -First 1
+  $na = $netAdapters | Where-Object { $_.InterfaceIndex -eq $n.ifIndex } | Select-Object -First 1
   $gw = $null
   if ($w -and $w.DefaultIPGateway) { $gw = @($w.DefaultIPGateway)[0] }
 
@@ -117,6 +119,7 @@ $result = foreach ($n in $nics) {
     ipv6_gateway = $ipv6gateway
     ipv6_dns = $ipv6dns
     advanced_ipv4 = [PSCustomObject]@{ addresses = $addrs; gateways = $gws; auto_metric = $autoMetric; interface_metric = $ifMetric }
+    physical_adapter = if ($na) { [bool]$na.PhysicalAdapter } else { $null }
   }
 }
 $result = @($result | Group-Object if_index | ForEach-Object { $_.Group[0] })
@@ -1062,7 +1065,7 @@ pub fn rename_adapter(name: String, new_name: String) -> Result<String, String> 
         return Ok("名称未变更".to_string());
     }
 
-    let script_path = std::env::temp_dir().join("ipswitcher_rename.ps1");
+    let script_path = std::env::temp_dir().join("ipswitcherpro_rename.ps1");
     fs::write(&script_path, RENAME_SCRIPT).map_err(|e| format!("临时脚本写入失败：{e}"))?;
 
     let mut cmd = Command::new("powershell");

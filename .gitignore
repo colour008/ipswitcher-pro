@@ -21,6 +21,7 @@ host-history.json.tmp
 # --- 本机环境脚本与开发调试记录 ---
 .env-setup/
 artifacts/
+src-tauri/conpty-probe/
 
 # --- 操作系统 / 编辑器杂项 ---
 .DS_Store

@@ -1,12 +1,14 @@
 mod config;
 mod autostart;
-mod diag;
 mod dns;
 mod elevate;
 mod encoding;
+mod fonts;
 mod netcfg;
 mod process;
+mod pty;
 mod scanner;
+mod system_status;
 mod types;
 mod update;
 
@@ -15,6 +17,7 @@ pub mod single_instance;
 
 use config::{load_config, save_config};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -118,6 +121,7 @@ fn save_config_cmd(
     app: AppHandle,
     mut config: types::AppConfig,
     traffic_monitor_enabled: Option<bool>,
+    system_status_enabled: Option<bool>,
 ) -> Result<(), String> {
     let current = load_config(&app);
     // 挂件独立保存的偏好可能比主窗口中的配置副本更新。
@@ -130,10 +134,16 @@ fn save_config_cmd(
     config.widget_profile = current.widget_profile;
     config.autostart = current.autostart;
     config.traffic_monitor_enabled = traffic_monitor_enabled.or(current.traffic_monitor_enabled);
+    config.system_status_enabled = system_status_enabled.or(current.system_status_enabled);
     config.host_history = current.host_history;
     save_config(&app, &config)?;
     if let Some(enabled) = traffic_monitor_enabled {
         publish_traffic_monitor_enabled(&app, enabled);
+    }
+    if let Some(enabled) = system_status_enabled {
+        if let Some(cache) = app.try_state::<system_status::SystemStatusCache>() {
+            system_status::set_enabled(&cache, enabled);
+        }
     }
     Ok(())
 }
@@ -370,7 +380,7 @@ fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let _tray = TrayIconBuilder::new()
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .tooltip("IPSwitcher 网卡IP快速切换工具")
+        .tooltip("IPSwitcher Pro 网卡IP快速切换工具")
         .icon(app.default_window_icon().unwrap().clone())
         .on_menu_event(move |app, event| match event.id().as_ref() {
             "show" => show_main_window(app),
@@ -470,6 +480,12 @@ pub fn run() {
             app.manage(WidgetPosition::default());
             app.manage(update::DownloadCancel(AtomicBool::new(false)));
 
+            let system_status: system_status::SystemStatusCache = Arc::new(Default::default());
+            system_status.enabled.store(true, Ordering::Relaxed);
+            system_status.active.store(true, Ordering::Relaxed);
+            system_status::spawn_system_monitor(system_status.clone());
+            app.manage(system_status);
+
             #[cfg(target_os = "windows")]
             single_instance::start_activation_listener(app.handle().clone());
 
@@ -481,6 +497,10 @@ pub fn run() {
                 startup_cfg.elevate_on_startup = Some(true);
                 startup_cfg.admin_prompt_dismissed = Some(true);
                 let _ = save_config(&app.handle(), &startup_cfg);
+            }
+            let system_status_enabled = startup_cfg.system_status_enabled.unwrap_or(true);
+            if let Some(cache) = app.handle().try_state::<system_status::SystemStatusCache>() {
+                system_status::set_enabled(&cache, system_status_enabled);
             }
             if startup_cfg.widget_visible.unwrap_or(true) {
                 let handle = app.handle().clone();
@@ -543,8 +563,14 @@ pub fn run() {
             netcfg::edit_gateway,
             netcfg::delete_gateway,
             netcfg::set_interface_metric,
-            diag::run_diagnostic,
-            diag::stop_diagnostic,
+            pty::pty_start,
+            pty::pty_write,
+            pty::pty_resize,
+            pty::pty_stop,
+            pty::pty_has_child,
+            fonts::list_system_fonts,
+            system_status::get_system_status,
+            system_status::set_system_status_active,
             scanner::list_scan_subnets,
             scanner::run_host_scan,
             scanner::stop_host_scan,

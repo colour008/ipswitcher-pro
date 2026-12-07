@@ -20,9 +20,9 @@ use windows_sys::Win32::{
 	},
 };
 
-const INSTANCE_MUTEX_NAME: &str = "Local\\com_jamhoo_ipswitcher_single_instance";
-const ACTIVATE_EVENT_NAME: &str = "Local\\com_jamhoo_ipswitcher_activate";
-const MAIN_WINDOW_TITLE: &str = "IPSwitcher";
+const INSTANCE_MUTEX_NAME: &str = "Local\\com_jamhoo_ipswitcherpro_single_instance";
+const ACTIVATE_EVENT_NAME: &str = "Local\\com_jamhoo_ipswitcherpro_activate";
+const MAIN_WINDOW_TITLE: &str = "IPSwitcher Pro";
 const ELEVATED_RESTART_WAIT_MS: u32 = 30_000;
 const WINDOW_LOOKUP_ATTEMPTS: usize = 40;
 

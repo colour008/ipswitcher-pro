@@ -66,6 +66,13 @@ export function useBubbleIndicator(options: BubbleIndicatorOptions): BubbleIndic
   let vSize = 0;    // 另一轴速度 px/s
   let targetPos = 0;
   let targetSize = 0;
+  // 横向模式下的垂直贴合量（top / height），纵向模式不参与
+  let cPos = 0;
+  let cSize = 0;
+  let vCPos = 0;
+  let vCSize = 0;
+  let targetCPos = 0;
+  let targetCSize = 0;
   let visible = false;
   let opacity = 0;
   let targetOpacity = 0;
@@ -73,6 +80,7 @@ export function useBubbleIndicator(options: BubbleIndicatorOptions): BubbleIndic
   let lastTick = 0;
   let reduceMotion = false;
   let motionQuery: MediaQueryList | null = null;
+  let resizeObs: ResizeObserver | null = null;
 
   const EPS = 0.5;
 
@@ -94,6 +102,8 @@ export function useBubbleIndicator(options: BubbleIndicatorOptions): BubbleIndic
       const sy = 1 - stretch * cfg.squeezeRatio;
       el.style.transform = `translate3d(${pos}px, 0, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
       el.style.width = `${size}px`;
+      el.style.top = `${cPos}px`;
+      el.style.height = `${cSize}px`;
     } else {
       const sy = 1 + stretch;
       const sx = 1 - stretch * cfg.squeezeRatio;
@@ -121,6 +131,13 @@ export function useBubbleIndicator(options: BubbleIndicatorOptions): BubbleIndic
     const ah = -cfg.stiffness * (size - targetSize) - cfg.crossDamping * vSize;
     vSize += ah * dt;
     size += vSize * dt;
+    // 横向模式的垂直贴合弹簧（纵向模式目标量保持 0，不影响原行为）
+    const acp = -cfg.stiffness * (cPos - targetCPos) - cfg.crossDamping * vCPos;
+    vCPos += acp * dt;
+    cPos += vCPos * dt;
+    const acs = -cfg.stiffness * (cSize - targetCSize) - cfg.crossDamping * vCSize;
+    vCSize += acs * dt;
+    cSize += vCSize * dt;
     // 透明度向目标趋近
     opacity += (targetOpacity - opacity) * Math.min(1, (dt * 1000) / cfg.fadeDuration);
 
@@ -129,13 +146,19 @@ export function useBubbleIndicator(options: BubbleIndicatorOptions): BubbleIndic
     const settled =
       Math.abs(pos - targetPos) < EPS && Math.abs(vPos) < 2 &&
       Math.abs(size - targetSize) < EPS && Math.abs(vSize) < 2 &&
+      Math.abs(cPos - targetCPos) < EPS && Math.abs(vCPos) < 2 &&
+      Math.abs(cSize - targetCSize) < EPS && Math.abs(vCSize) < 2 &&
       Math.abs(opacity - targetOpacity) < 0.01;
 
     if (settled) {
       pos = targetPos;
       size = targetSize;
+      cPos = targetCPos;
+      cSize = targetCSize;
       vPos = 0;
       vSize = 0;
+      vCPos = 0;
+      vCSize = 0;
       opacity = targetOpacity;
       writeFrame();
       return;
@@ -175,20 +198,28 @@ export function useBubbleIndicator(options: BubbleIndicatorOptions): BubbleIndic
     const boxRect = box.getBoundingClientRect();
     const nextPos = horizontal
       ? boxRect.left - listRect.left
-      : boxRect.top - listRect.top;
+      : boxRect.top - listRect.top + list.scrollTop;
     const nextSize = horizontal ? boxRect.width : boxRect.height;
+    const nextCrossPos = horizontal ? boxRect.top - listRect.top : 0;
+    const nextCrossSize = horizontal ? boxRect.height : 0;
     const firstEnter = !visible;
     visible = true;
     targetPos = nextPos;
     targetSize = nextSize;
+    targetCPos = nextCrossPos;
+    targetCSize = nextCrossSize;
     targetOpacity = 1;
 
     if (reduceMotion || firstEnter) {
       // 首次入场 / 减弱动效：直接对齐目标，不携带旧位置飞入
       pos = targetPos;
       size = targetSize;
+      cPos = targetCPos;
+      cSize = targetCSize;
       vPos = 0;
       vSize = 0;
+      vCPos = 0;
+      vCSize = 0;
       if (reduceMotion) {
         opacity = 1;
         writeFrame();
@@ -218,12 +249,19 @@ export function useBubbleIndicator(options: BubbleIndicatorOptions): BubbleIndic
     reduceMotion = motionQuery.matches;
     motionQuery.addEventListener('change', onMotionChange);
     window.addEventListener('resize', onResize);
+    const list = resolveEl(containerRef.value);
+    if (list && typeof ResizeObserver !== 'undefined') {
+      resizeObs = new ResizeObserver(() => onResize());
+      resizeObs.observe(list);
+    }
     void refresh();
   });
 
   onScopeDispose(() => {
     motionQuery?.removeEventListener('change', onMotionChange);
     window.removeEventListener('resize', onResize);
+    resizeObs?.disconnect();
+    resizeObs = null;
     stopLoop();
   });
 

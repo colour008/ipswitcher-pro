@@ -5,6 +5,8 @@ import { currentAdapter } from '@/composables/useStore';
 import { listScanSubnets, onScanDone, onScanHostResults, onScanRoundStarted, onScanWaiting, runHostScan, stopHostScan } from '@/api/ipc';
 import type { ScanHostResult } from '@/types';
 import { useScopedListeners } from '@/composables/useScopedListeners';
+import AdapterIdentity from './AdapterIdentity.vue';
+import OperationStatus from './OperationStatus.vue';
 
 type HostRow = Omit<ScanHostResult, 'status'> & {
 	status: ScanHostResult['status'] | 'scanning' | 'unchecked';
@@ -19,6 +21,14 @@ const repeat = ref(false);
 const running = ref(false);
 const waiting = ref(false);
 const stopping = ref(false);
+const outcomeLabels = { ready: '就绪', completed: '已完成', stopped: '已停止', failed: '扫描失败' };
+const outcome = ref<keyof typeof outcomeLabels>('ready');
+const scanStatus = computed(() => {
+	if (running.value) {
+		return { state: 'running', text: stopping.value ? '停止中' : waiting.value ? '等待复扫' : '扫描中' } as const;
+	}
+	return { state: outcome.value, text: outcomeLabels[outcome.value] };
+});
 const scanned = ref(0);
 const ready = ref(false);
 const error = ref('');
@@ -44,6 +54,7 @@ function clearRows() {
 	byIp.clear();
 	Object.assign(counts, { all: 0, online: 0, offline: 0, undiscovered: 0, scanning: 0, unchecked: 0 });
 	scanned.value = 0;
+	outcome.value = 'ready';
 	resetScroll();
 }
 
@@ -93,6 +104,7 @@ onMounted(async () => {
 					if (row.status === 'scanning') { row.status = 'unchecked'; counts.unchecked++; }
 				}
 				counts.scanning = 0;
+				outcome.value = p.error ? 'failed' : p.cancelled ? 'stopped' : 'completed';
 				if (p.error) error.value = p.error;
 				else if (!p.cancelled) ElMessage.success(`扫描完成，共检查 ${p.scanned} 个地址`);
 			})),
@@ -162,7 +174,10 @@ async function startScan() {
 	} catch (cause) {
 		taskId = '';
 		running.value = stopping.value = false;
-		if (!discard) error.value = String(cause);
+		if (!discard) {
+			outcome.value = 'failed';
+			error.value = String(cause);
+		}
 	}
 }
 
@@ -215,16 +230,10 @@ function formatSeen(value: number | null): string {
 	<div class="scan-page">
 		<section class="panel scan-toolbar">
 			<div class="scan-heading">
-				<div>
-					<div class="scan-title">主机扫描</div>
-					<div class="current-adapter-info" :title="adapter?.description">
-						<span class="adapter-info-label">当前网卡</span>
-						<strong class="adapter-info-name">{{ adapter?.name || '未选择' }}</strong>
-						<span v-if="adapter?.description" class="adapter-info-description">({{ adapter.description }})</span>
-					</div>
-				</div>
+				<AdapterIdentity :adapter="adapter" class="scan-adapter" />
 				<div class="scan-actions">
 					<el-button
+						size="small"
 						type="primary"
 						:disabled="!subnets.length || !ready"
 						:loading="running"
@@ -237,7 +246,7 @@ function formatSeen(value: number | null): string {
 									: '开始扫描'
 						}}
 					</el-button>
-					<el-button v-if="running" :disabled="stopping" @click="stopScan">{{ stopping ? '停止中…' : '停止' }}</el-button>
+					<el-button v-if="running" size="small" :disabled="stopping" @click="stopScan">{{ stopping ? '停止中…' : '停止' }}</el-button>
 				</div>
 			</div>
 			<div class="scan-options">
@@ -246,25 +255,20 @@ function formatSeen(value: number | null): string {
 					<el-option label="全部网段" value="all" />
 					<el-option v-for="subnet in subnets" :key="subnet" :label="subnet" :value="subnet" />
 				</el-select>
-				<label><input type="checkbox" v-model="repeat" :disabled="running" /> 自动复扫（每轮结束后 30 秒）</label>
-			</div>
-			<div v-if="rows.length" class="scan-summary">
-				<button
-					v-for="item in filterItems"
-					:key="item"
-					class="summary-chip"
-					:class="[
-						`state-${item}`,
-						{ active: filter === item },
-					]"
-					@click="filter = item">
-					<span>{{ labels[item] }}</span
-					><b>{{ counts[item] }}</b>
-				</button>
-				<span v-if="running" class="muted scan-progress"
-					>已检查 {{ scanned }} /
-					{{ rows.length }} 个地址</span
-				>
+				<label><input type="checkbox" v-model="repeat" :disabled="running" /><span>自动复扫（每轮结束后 30 秒）</span></label>
+				<div v-if="rows.length" class="scan-summary" role="group" aria-label="扫描结果筛选">
+					<button
+						v-for="item in filterItems"
+						:key="item"
+						type="button" class="summary-chip"
+						:class="[`state-${item}`, { active: filter === item }]"
+						:aria-label="`${labels[item]} ${counts[item]} 个地址`"
+						:aria-pressed="filter === item"
+						@click="filter = item">
+						<span>{{ labels[item] }}</span>
+						<b>{{ counts[item] }}</b>
+					</button>
+				</div>
 			</div>
 			<div v-if="error" class="scan-error">{{ error }}</div>
 		</section>
@@ -272,9 +276,9 @@ function formatSeen(value: number | null): string {
 		<section class="panel scan-results">
 			<div class="results-head">
 				<div class="results-title-group">
-					<span class="results-title-mark"></span>
-					<span class="results-title">扫描结果</span>
+					<OperationStatus class="results-title" :state="scanStatus.state" :text="scanStatus.text" />
 					<span class="results-count">{{ visibleRows.length }} 个地址</span>
+					<span v-if="running && rows.length" class="scan-progress">已检查 {{ scanned }} / {{ rows.length }} 个地址</span>
 				</div>
 				<el-input
 					v-model="search"
@@ -338,30 +342,53 @@ function formatSeen(value: number | null): string {
 	gap: 12px;
 }
 .scan-heading,
-.scan-actions,
 .results-head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
 }
+.scan-adapter {
+	flex: 1;
+}
+.scan-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 8px;
+}
+.scan-actions :deep(.el-button) {
+	height: auto;
+	min-height: 26px;
+	min-width: 52px;
+	padding: 3px 8px;
+	border-radius: var(--el-border-radius-base);
+	line-height: 1.3;
+}
+.scan-actions :deep(.el-button + .el-button) {
+	margin-left: 0;
+}
+.results-head,
+.results-title-group {
+	flex-wrap: wrap;
+}
 .results-title-group {
 	display: flex;
 	align-items: center;
 	gap: 9px;
 }
-.results-title-mark {
-	width: 3px;
-	height: 17px;
-	border-radius: 3px;
-	background: linear-gradient(180deg, var(--accent), var(--accent-soft));
-	box-shadow: 0 0 8px rgba(76, 141, 255, 0.22);
-}
-.results-title {
+.results-title-group .results-title {
 	color: var(--text-primary);
 	font-size: 15px;
 	font-weight: 650;
 	letter-spacing: 0.02em;
+}
+.results-title :deep(.operation-status-dot) {
+	width: 8px;
+	height: 8px;
+}
+.results-title.stopped :deep(.operation-status-dot) {
+	background-color: var(--danger);
 }
 .results-count {
 	padding: 3px 8px;
@@ -372,77 +399,120 @@ function formatSeen(value: number | null): string {
 	font-size: 11px;
 	font-variant-numeric: tabular-nums;
 }
-.scan-title {
-	font-size: 16px;
-	font-weight: 700;
-}
 .scan-options, .scan-options label {
 	display: flex;
 	align-items: center;
-	gap: 8px;
 }
 .scan-options {
 	flex-wrap: wrap;
+	gap: 8px;
 	color: var(--text-secondary);
 	font-size: 12px;
+}
+.scan-options label {
+	gap: 4px;
 }
 .scan-options .el-select {
 	width: 180px;
 }
-.current-adapter-info {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 4px 8px;
-	max-width: 100%;
-	margin-top: 8px;
-	padding: 6px 10px;
-	border-left: 3px solid var(--accent);
-	border-radius: 4px 8px 8px 4px;
-	background: var(--accent-soft);
-	color: var(--text-secondary);
-	font-size: 12px;
+.scan-options :deep(.el-select__wrapper) {
+	background: transparent;
+	--el-select-bg-color: transparent;
+	box-shadow: 0 0 0 1px var(--input-border) inset;
+}
+.scan-options :deep(.el-select__wrapper:hover),
+.scan-options :deep(.el-select__wrapper.is-focused) {
+	box-shadow: 0 0 0 1px var(--input-hover-border) inset;
+}
+.scan-options label input[type="checkbox"] {
+	appearance: none;
+	-webkit-appearance: none;
+	width: 12px;
+	height: 12px;
+	margin: 0;
+	flex: none;
+	border: 1px solid var(--text-secondary);
+	border-radius: 3px;
+	background: transparent;
+	cursor: pointer;
+	position: relative;
+}
+.scan-options label input[type="checkbox"]:checked {
+	background: var(--accent);
+	border-color: var(--accent);
+}
+.scan-options label input[type="checkbox"]:checked::after {
+	content: '';
+	position: absolute;
+	left: 3px;
+	top: 1px;
+	width: 3px;
+	height: 5px;
+	border: solid #fff;
+	border-width: 0 1.5px 1.5px 0;
+	transform: rotate(45deg);
+}
+.scan-options label input[type="checkbox"]:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
+.scan-options label span {
 	line-height: 1.4;
-}
-.adapter-info-label {
-	color: var(--accent);
-	font-weight: 600;
-}
-.adapter-info-name {
-	color: var(--text-primary);
-	font-weight: 600;
-}
-.adapter-info-description {
-	color: var(--text-secondary);
 }
 .scan-summary {
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
-	gap: 8px;
+	gap: 6px;
+	max-width: 100%;
 }
 .summary-chip {
 	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	padding: 6px 10px;
+	align-items: baseline;
+	gap: 5px;
+	min-height: 24px;
+	padding: 3px 7px;
 	border: 1px solid var(--panel-border);
-	border-radius: 8px;
+	border-radius: var(--el-border-radius-base);
 	color: var(--text-secondary);
 	background: transparent;
+	font: inherit;
+	line-height: 1.25;
+	white-space: nowrap;
 	cursor: pointer;
 }
 .summary-chip b {
-	color: var(--text-primary);
+	min-width: 2ch;
+	text-align: end;
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+}
+.summary-chip.state-all b {
+	color: color-mix(in srgb, var(--accent) 80%, var(--text-primary));
+}
+.summary-chip.state-online b {
+	color: color-mix(in srgb, var(--success) 80%, var(--text-primary));
+}
+.summary-chip.state-offline b {
+	color: color-mix(in srgb, var(--danger) 55%, var(--text-primary));
+}
+.summary-chip.state-undiscovered b {
+	color: color-mix(in srgb, var(--text-secondary) 85%, var(--text-primary));
 }
 .summary-chip.active {
 	border-color: var(--accent);
 	background: var(--accent-soft);
-	color: var(--accent);
+	color: color-mix(in srgb, var(--accent) 80%, var(--text-primary));
+}
+.summary-chip:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
 }
 .scan-progress {
-	margin-left: auto;
-	font-size: 12px;
+	color: var(--text-secondary);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 }
 .scan-error {
 	color: var(--danger);

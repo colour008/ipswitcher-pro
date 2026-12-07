@@ -188,7 +188,7 @@ const matchedStaticProfile = computed<IpProfile | null>(() => {
     const { ip, mask, extra_ips } = result.addresses;
     const expected = [{ ip, mask }, ...extra_ips];
     if (expected.length !== current.size || expected.some(entry =>
-      !current.has(entry.ip) || (current.get(entry.ip) && current.get(entry.ip) !== entry.mask),
+        !current.has(entry.ip) || (current.get(entry.ip) && current.get(entry.ip) !== entry.mask),
     )) continue;
 
     let score = 10;
@@ -229,6 +229,52 @@ const activeStaticProfile = computed<IpProfile | null>(() => {
 const staticApplyHint = computed(() => !matchedStaticProfile.value && activeStaticProfile.value
     ? `套用 ${activeStaticProfile.value.name}`
     : '套用固定 IP');
+
+/// 主按钮上展示的方案名称（未命中方案时回退“固定IP”）
+const staticProfileLabel = computed(() => matchedStaticProfile.value?.name || '固定IP');
+
+/// 名称超出主按钮固定宽度时开启无缝循环滚动
+const labelOverflow = ref(false);
+const staticLabelRef = ref<HTMLElement | null>(null);
+let labelResizeObserver: ResizeObserver | null = null;
+
+function observeStaticLabel() {
+  labelResizeObserver?.disconnect();
+  nextTick(() => requestAnimationFrame(measureStaticLabel));
+  if (staticLabelRef.value && typeof ResizeObserver !== 'undefined') {
+    labelResizeObserver = new ResizeObserver(() => nextTick(() => requestAnimationFrame(measureStaticLabel)));
+    labelResizeObserver.observe(staticLabelRef.value);
+  }
+}
+
+function measureStaticLabel() {
+  const el = staticLabelRef.value;
+  const track = el?.querySelector<HTMLElement>('.label-track');
+  if (!el || !track) return;
+  const firstText = track.querySelector<HTMLElement>('.label-text');
+  if (!firstText) {
+    labelOverflow.value = false;
+    return;
+  }
+  // 剔除副本之间的右内边距，只按文本净宽与容器可用宽比较
+  const textWidth = firstText.getBoundingClientRect().width - 24;
+  labelOverflow.value = textWidth > el.clientWidth + 1;
+}
+
+watch(staticProfileLabel, () => {
+  labelOverflow.value = false;
+  nextTick(() => requestAnimationFrame(measureStaticLabel));
+});
+
+watch(hasMultipleStaticProfiles, (enabled) => {
+  labelOverflow.value = false;
+  if (enabled) {
+    observeStaticLabel();
+  } else {
+    labelResizeObserver?.disconnect();
+    labelResizeObserver = null;
+  }
+});
 
 function formatProfileMeta(p: IpProfile): string {
   const result = readProfileAddresses(p);
@@ -435,12 +481,15 @@ onMounted(async () => {
   } catch (error) {
     if (!disposed) ElMessage.error(String(error));
   }
+  observeStaticLabel();
 });
 
 onUnmounted(() => {
   disposed = true;
   syncTrafficTimer();
   cancelPointerGesture?.();
+  labelResizeObserver?.disconnect();
+  labelResizeObserver = null;
   document.removeEventListener('pointerdown', onDocPointerDown);
   document.removeEventListener('keydown', onDocKeydown);
   document.removeEventListener('visibilitychange', syncTrafficTimer);
@@ -899,7 +948,16 @@ async function openMain() {
                     :class="{ 'is-current': adapter && !adapter.dhcp_enabled }"
                     :loading="applying === 'static'" :disabled="!adapter"
                     @click="applyStaticNow">
-                  <span class="static-btn-label">{{ matchedStaticProfile?.name || '固定IP' }}</span>
+                  <span
+                      ref="staticLabelRef"
+                      class="static-btn-label"
+                      :class="{ 'is-marquee': labelOverflow }"
+                  >
+                    <span class="label-track">
+                      <span class="label-text">{{ staticProfileLabel }}</span>
+                      <span v-if="labelOverflow" class="label-text" aria-hidden="true">{{ staticProfileLabel }}</span>
+                    </span>
+                  </span>
                 </el-button>
               </CompactTooltip>
               <CompactTooltip :text="profileMenuOpen ? undefined : '选择固定 IP 方案'">
@@ -1587,11 +1645,13 @@ html:not(.dark) .widget-root {
 
 .actions {
   position: relative;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
   margin-top: 0;
-  padding: 0 4px;
+  padding: 0 0 0 30px;
+  min-width: 0;
 }
 
 .actions::before {
@@ -1605,9 +1665,13 @@ html:not(.dark) .widget-root {
   pointer-events: none;
 }
 
+.actions > .el-button {
+  width: auto;
+  flex: 0 0 auto;
+}
+
 .actions .el-button {
   position: relative;
-  width: 100%;
   height: 29px;
   min-height: 29px;
   margin: 0;
@@ -1631,14 +1695,14 @@ html:not(.dark) .widget-root {
   content: '';
   position: absolute;
   left: 18%;
-  right: 18%;
+  right: 12%;
   bottom: 0;
-  height: 2px;
+  height: 1px;
   border-radius: 999px;
   background: linear-gradient(
       90deg,
       color-mix(in srgb, var(--accent) 0%, transparent),
-      var(--accent) 24%,
+      var(--accent) 30%,
       var(--accent) 76%,
       color-mix(in srgb, var(--accent) 0%, transparent)
   );
@@ -1657,11 +1721,15 @@ html:not(.dark) .widget-root {
   opacity: 0.65;
 }
 
-/* 固定 IP 多方案包装与上方展开浮层 */
+/* 固定 IP 多方案包装：主按钮靠左紧挨间隙，上拉图标自动顶到最右并与下方网卡箭头对齐 */
 .static-action-wrap {
   position: relative;
+  flex: 1 1 0;
+  width: 100%;
   min-width: 0;
+  margin-left: 14px;
   display: flex;
+  align-items: center;
 }
 
 .static-split-btn {
@@ -1671,51 +1739,74 @@ html:not(.dark) .widget-root {
   height: 29px;
   display: flex;
   align-items: center;
-  column-gap: 10px;
+  justify-content: flex-start;
+  gap: 2px;
 }
 
+/* 主按钮弹性占满到上拉图标左侧，图标与按钮间距最小且仍居右对齐 */
 .static-split-btn .static-main-btn {
   position: relative;
-  flex: 1;
+  flex: 1 1 0;
+  width: auto;
   min-width: 0;
-  padding-right: 8px;
+  overflow: hidden;
+  justify-content: flex-start;
+  padding: 2px 6px 3px 8px;
 }
 
-/* 组合模式下下划线落在主按钮（名称）下方，与单套按钮口径一致 */
-.static-split-btn .static-main-btn.is-current::after {
-  content: '';
-  position: absolute;
-  left: 18%;
-  right: 18%;
-  bottom: 0;
-  height: 2px;
-  border-radius: 999px;
-  pointer-events: none;
-  background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--accent) 0%, transparent),
-      var(--accent) 24%,
-      var(--accent) 76%,
-      color-mix(in srgb, var(--accent) 0%, transparent)
-  );
+.static-split-btn .static-main-btn :deep(> span) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
 }
 
 .static-btn-label {
-  display: inline-block;
-  max-width: 100%;
+  display: block;
+  width: 100%;
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: center;
 }
 
+.static-btn-label .label-track {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.static-btn-label .label-text {
+  display: inline-block;
+  flex-shrink: 0;
+  padding: 0 10px ;
+}
+
+.static-btn-label.is-marquee .label-track {
+  animation: static-label-marquee 5.5s linear infinite;
+}
+
+@keyframes static-label-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+/* 与下方 .adapter-trigger 的右侧内边距（9px）对齐，使向上/向下箭头处于同一竖线 */
 .static-dropdown-trigger {
-  flex: 0 0 20px;
-  width: 20px;
+  flex: 0 0 auto;
+  margin-left: auto;
+  width: 22px;
   height: 29px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: 0;
+  justify-content: flex-end;
+  padding: 0 9px 0 2px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -1729,11 +1820,6 @@ html:not(.dark) .widget-root {
 .static-dropdown-trigger:hover:not(:disabled),
 .static-dropdown-trigger.is-open {
   color: var(--accent);
-}
-
-.static-dropdown-trigger:hover:not(:disabled),
-.static-dropdown-trigger.is-open {
-  background: var(--accent-soft);
 }
 
 .static-dropdown-trigger:disabled {

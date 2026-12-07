@@ -11,10 +11,10 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 
 const REPO_OWNER: &str = "colour008";
-const REPO_NAME: &str = "ipswitcher";
+const REPO_NAME: &str = "ipswitcher-pro";
 const USER_AGENT: &str = "ipswitcher-updater";
 /// 更新包临时目录（系统临时目录下）
-const UPDATE_TMP_DIR: &str = "ipswitcher-update";
+const UPDATE_TMP_DIR: &str = "ipswitcherpro-update";
 /// GitHub 加速前缀：直连失败后按顺序回退。公益代理可用性会变化，集中在此便于后续调整。
 const PROXY_PREFIXES: &[&str] = &[
     "https://gh-proxy.com",
@@ -403,7 +403,7 @@ if ($ExtractDir -and (Test-Path -LiteralPath $ExtractDir)) {
 $ErrorActionPreference = 'Stop'
 $TargetDir = Split-Path -Parent $TargetExe
 $OldExe = Join-Path $TargetDir 'IPSwitcher.old.exe'
-$LogPath = Join-Path $env:TEMP 'ipswitcher-update\update-helper.log'
+$LogPath = Join-Path $env:TEMP 'ipswitcherpro-update\update-helper.log'
 
 function Write-Log($msg) {{
     try {{

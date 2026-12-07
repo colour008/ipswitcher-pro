@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "IPSwitcher",
-  "version": "2.4.3",
-  "identifier": "com.jamhoo.ipswitcher",
+  "productName": "IPSwitcher Pro",
+  "version": "2.5.0",
+  "identifier": "com.jamhoo.ipswitcherpro",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
@@ -13,11 +13,11 @@
     "windows": [
       {
         "label": "main",
-        "title": "IPSwitcher",
-        "width": 1180,
-        "height": 760,
-        "minWidth": 960,
-        "minHeight": 580,
+        "title": "IPSwitcher Pro",
+        "width": 1280,
+        "height": 850,
+        "minWidth": 1080,
+        "minHeight": 680,
         "resizable": true,
         "center": true,
         "decorations": false
@@ -25,7 +25,7 @@
       {
         "label": "widget",
         "create": false,
-        "title": "IPSwitcher 挂件",
+        "title": "IPSwitcher Pro 挂件",
         "url": "widget.html",
         "width": 240,
         "height": 246,

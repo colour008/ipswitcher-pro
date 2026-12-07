@@ -2,6 +2,7 @@
 import { computed, reactive, ref, shallowReactive, shallowRef, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { CircleClose, EditPen, Lightning, Plus } from '@element-plus/icons-vue';
+import AdapterConnectionBadge from './AdapterConnectionBadge.vue';
 import AdapterKindIcon from './AdapterKindIcon.vue';
 import CompactTooltip from './CompactTooltip.vue';
 import ProtocolSwitch from './ProtocolSwitch.vue';
@@ -209,12 +210,29 @@ const columns = computed(() => regions.map(region => {
 }));
 
 const dnsLists = ref<HTMLUListElement[]>([]);
+const canScrollTogether = ref(false);
 const sharedScrollDrag = shallowRef<{
 	pointerId: number;
 	startY: number;
 	lists: { element: HTMLUListElement; startTop: number }[];
 	moved: boolean;
 } | null>(null);
+
+function updateSharedScrollAvailability() {
+	canScrollTogether.value = dnsLists.value.some(list =>
+		list.firstElementChild?.classList.contains('entry')
+		&& list.clientHeight > 0
+		&& list.scrollHeight > list.clientHeight,
+	);
+}
+
+watch(() => dnsLists.value.slice(), (lists, _, onCleanup) => {
+	const observer = new ResizeObserver(updateSharedScrollAvailability);
+	for (const list of lists) observer.observe(list);
+	onCleanup(() => observer.disconnect());
+	updateSharedScrollAvailability();
+}, { flush: 'post' });
+watch([columns, selectedAddress], updateSharedScrollAvailability, { flush: 'post' });
 
 function scrollBothLists(delta: number) {
 	for (const list of dnsLists.value) list.scrollTop += delta;
@@ -576,7 +594,7 @@ async function removeCustom(item: DnsListItem) {
 <template>
 	<div class="dns-page">
 		<div class="dns-content">
-			<section class="dns-overview" aria-label="网卡 DNS">
+			<section class="panel dns-overview" aria-label="网卡 DNS">
 				<header class="adapter-overview">
 					<AdapterKindIcon :adapter="adapter" compact-tip />
 					<div class="adapter-identity">
@@ -587,9 +605,7 @@ async function removeCustom(item: DnsListItem) {
 					<CompactTooltip v-if="adapter?.description" :text="adapter.description">
 						<span class="muted adapter-description">（{{ adapter.description }}）</span>
 					</CompactTooltip>
-					<span v-if="adapter" class="adapter-status" :class="{ connected }">
-						{{ connected ? 'IPv4 已连接' : adapter.status === 'connected' ? '无 IPv4 地址' : '未连接' }}
-					</span>
+					<AdapterConnectionBadge :adapter="adapter" />
 				</header>
 
 				<div class="overview-grid" :style="{ '--dns-overview-address-rows': currentDnsRows.length }">
@@ -659,7 +675,7 @@ async function removeCustom(item: DnsListItem) {
 				</div>
 			</section>
 
-			<div class="dns-lists">
+			<div class="panel dns-lists">
 				<div class="list-toolbar">
 					<div class="toolbar-main">
 						<div class="toolbar-actions">
@@ -678,21 +694,19 @@ async function removeCustom(item: DnsListItem) {
 						</div>
 					</div>
 					<div class="toolbar-options">
-						<label class="sort-control">
+						<label class="sort-control latency-sort">
 							<span>按延迟排序</span>
 							<el-switch v-model="sortByLatency" size="small" aria-label="按每个 DNS 地址的平均延迟排序" />
 						</label>
-						<div class="toolbar-query">
-							<CompactTooltip text="每轮查询不同的随机子域名。域名不存在的响应也计入耗时。">
-								<label class="sort-control">
-									<span>冷查询</span>
-									<el-switch v-model="coldQuery" size="small" aria-label="冷查询" :disabled="!!activeProbe" />
-								</label>
-							</CompactTooltip>
-							<CompactTooltip :text="(transport === 'udp' ? 'UDP 查询响应耗时' : 'TCP 建连及查询响应耗时') + ' · ' + probeRounds + ' 轮采样'">
-								<ProtocolSwitch v-model="transport" :options="protocolOptions" label="测速协议" :disabled="!!activeProbe" />
-							</CompactTooltip>
-						</div>
+						<CompactTooltip text="每轮查询不同的随机子域名。域名不存在的响应也计入耗时。">
+							<label class="sort-control">
+								<span>冷查询</span>
+								<el-switch v-model="coldQuery" size="small" aria-label="冷查询" :disabled="!!activeProbe" />
+							</label>
+						</CompactTooltip>
+						<CompactTooltip :text="(transport === 'udp' ? 'UDP 查询响应耗时' : 'TCP 建连及查询响应耗时') + ' · ' + probeRounds + ' 轮采样'">
+							<ProtocolSwitch v-model="transport" :options="protocolOptions" label="测速协议" :disabled="!!activeProbe" />
+						</CompactTooltip>
 					</div>
 				</div>
 
@@ -772,7 +786,8 @@ async function removeCustom(item: DnsListItem) {
 							</li>
 						</ul>
 					</section>
-					<div class="shared-scroll" :class="{ 'is-dragging': sharedScrollDrag }" tabindex="0" role="group"
+					<div class="shared-scroll" :class="{ 'is-scrollable': canScrollTogether, 'is-dragging': sharedScrollDrag }"
+						:tabindex="canScrollTogether ? 0 : -1" :aria-disabled="!canScrollTogether" role="group"
 						aria-label="同时滚动国内和国际 DNS 列表" aria-keyshortcuts="ArrowUp ArrowDown"
 						aria-controls="dns-domestic-list dns-international-list"
 						@pointerdown="startSharedScroll" @pointermove="moveSharedScroll"
@@ -834,10 +849,7 @@ async function removeCustom(item: DnsListItem) {
 }
 .dns-overview, .dns-lists {
 	min-width: 0;
-	border: 1px solid var(--panel-border);
-	border-radius: var(--radius);
 	padding: 8px var(--dns-panel-inset);
-	background: var(--panel-glass);
 }
 .adapter-overview {
 	display: flex;
@@ -869,21 +881,6 @@ async function removeCustom(item: DnsListItem) {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.adapter-status {
-	flex: none;
-	margin-left: auto;
-	padding: 3px 9px;
-	border-radius: 999px;
-	font-size: 11px;
-	font-weight: 500;
-	color: var(--text-secondary);
-	background: color-mix(in srgb, var(--text-secondary) 10%, transparent);
-}
-.adapter-status.connected {
-	color: var(--success);
-	background: color-mix(in srgb, var(--success) 13%, transparent);
-}
-
 .overview-grid {
 	--dns-role-width: 28px;
 	--dns-overview-heading-height: 42px;
@@ -1120,26 +1117,25 @@ async function removeCustom(item: DnsListItem) {
 }
 .list-toolbar {
 	min-width: 0;
+	flex-wrap: wrap;
 	gap: 8px 14px;
 	padding-bottom: 9px;
 	border-bottom: 1px solid var(--panel-border);
 	font-size: 11px;
 }
-.toolbar-main, .toolbar-actions, .toolbar-options, .toolbar-query {
+.toolbar-main, .toolbar-actions, .toolbar-options {
 	display: flex;
 	align-items: center;
 	min-width: 0;
 	gap: 8px;
 }
-.toolbar-actions, .toolbar-query {
+.toolbar-actions {
 	flex: none;
 }
 .toolbar-options {
-	flex: 1;
-	justify-content: space-between;
-	gap: 12px;
-	padding-inline-start: 12px;
-	border-inline-start: 1px solid var(--panel-border);
+	margin-inline-start: auto;
+	flex-wrap: wrap;
+	justify-content: flex-end;
 }
 .list-toolbar .fill-fastest {
 	--el-button-text-color: var(--success);
@@ -1155,6 +1151,12 @@ async function removeCustom(item: DnsListItem) {
 	flex: none;
 	color: var(--text-secondary);
 	white-space: nowrap;
+}
+.latency-sort {
+	margin-inline-end: 4px;
+}
+.toolbar-options :deep(.el-switch__core) {
+	transform: scale(0.875);
 }
 .toolbar-feedback {
 	display: grid;
@@ -1191,39 +1193,46 @@ async function removeCustom(item: DnsListItem) {
 	grid-template-rows: auto minmax(0, 1fr);
 	min-height: 0;
 }
+.dns-columns::before {
+	grid-area: 1 / 2 / -1;
+	justify-self: center;
+	width: 1px;
+	margin-block: calc(-1 * var(--dns-column-gap)) 4px;
+	background: var(--panel-border);
+	transition: background-color 140ms ease;
+	pointer-events: none;
+	content: '';
+}
+.dns-columns:has(> .shared-scroll:is(:hover, :focus-visible, .is-dragging))::before {
+	background: var(--description-border);
+}
 .shared-scroll {
 	position: relative;
 	grid-area: 2 / 2;
 	border-radius: 4px;
+	pointer-events: none;
+}
+.shared-scroll.is-scrollable {
 	cursor: ns-resize;
 	touch-action: none;
 	user-select: none;
+	pointer-events: auto;
 }
-.shared-scroll::before, .shared-scroll::after {
+.shared-scroll.is-scrollable::after {
 	position: absolute;
 	inset-inline-start: 50%;
-	border-radius: 999px;
-	opacity: 0;
-	transform: translateX(-50%);
-	transition: opacity 140ms ease;
-	pointer-events: none;
-	content: '';
-}
-.shared-scroll::before {
-	inset-block: 4px;
-	width: 2px;
-	background: color-mix(in srgb, var(--text-secondary) 26%, transparent);
-}
-.shared-scroll::after {
 	inset-block-start: 50%;
 	width: 5px;
 	height: min(26px, 70%);
-	background: var(--text-secondary);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--text-secondary) 62%, transparent);
 	transform: translate(-50%, -50%);
+	transition: background-color 140ms ease;
+	pointer-events: none;
+	content: '';
 }
-.shared-scroll:is(:hover, :focus-visible, .is-dragging)::before,
 .shared-scroll:is(:hover, :focus-visible, .is-dragging)::after {
-	opacity: 1;
+	background: var(--text-secondary);
 }
 .shared-scroll:focus-visible {
 	outline: 2px solid var(--accent);
@@ -1233,7 +1242,7 @@ async function removeCustom(item: DnsListItem) {
 	background: var(--accent);
 }
 @media (prefers-reduced-motion: reduce) {
-	.shared-scroll::before, .shared-scroll::after { transition: none; }
+	.dns-columns::before, .shared-scroll::after { transition: none; }
 }
 .dns-column {
 	--dns-result-width: 120px;
@@ -1244,8 +1253,6 @@ async function removeCustom(item: DnsListItem) {
 	min-height: 0;
 	min-width: 0;
 	padding: 8px var(--dns-column-inset) 0;
-	border-radius: var(--radius-sm);
-	background: color-mix(in srgb, var(--text-primary) 2%, transparent);
 }
 .dns-column.is-international {
 	--column-accent: var(--success);
@@ -1649,7 +1656,7 @@ code { font: inherit; font-variant-numeric: tabular-nums; }
 	.dns-columns { grid-template-columns: minmax(0, 1fr); }
 	.compact-regions { display: inline-flex; }
 	.dns-column.is-international { grid-column: 1; }
-	.dns-column.compact-hidden, .shared-scroll { display: none; }
+	.dns-column.compact-hidden, .dns-columns::before, .shared-scroll { display: none; }
 }
 @container (max-width: 650px) {
 	.list-toolbar {
@@ -1661,8 +1668,8 @@ code { font: inherit; font-variant-numeric: tabular-nums; }
 		inline-size: auto;
 	}
 	.toolbar-options {
-		padding-inline-start: 0;
-		border-inline-start: 0;
+		margin-inline-start: 0;
+		justify-content: flex-start;
 	}
 	.overview-grid {
 		grid-template-columns: minmax(0, 1fr);

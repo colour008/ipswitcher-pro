@@ -74,7 +74,9 @@ npm run app:build
 | `set_adapter_enabled` | 启用 / 禁用指定网卡 |
 | `rename_adapter` | 重命名网卡 |
 | `open_network_connections` | 打开系统「网络连接」面板（ncpa.cpl） |
-| `run_diagnostic` / `stop_diagnostic` | 异步执行诊断命令并支持停止，逐行回流 `diag-line` 事件 |
+| `pty_start` / `pty_write` / `pty_resize` / `pty_stop` / `pty_has_child` | ConPTY 诊断终端会话：启动、写入输入、调整尺寸、终止与后代进程枚举 |
+| `list_system_fonts` | 枚举系统已安装字体，供终端外观选择 |
+| `get_system_status` / `set_system_status_active` | 采集 CPU / 内存 / 磁盘 / GPU 本机状态，并按开关与窗口可见性暂停采样 |
 | `run_host_scan` / `stop_host_scan` | 异步探测主机并支持停止 |
 | `elevate_action` | 落盘待决操作并以管理员身份重启执行（UAC） |
 | `get_config` / `save_config_cmd` | 读取 / 保存本地配置 |
@@ -89,7 +91,7 @@ npm run app:build
 ## 配置持久化
 
 - 便携版和绿色单文件版：可执行文件同级目录 `config.json`
-- 安装版：`%APPDATA%\com.jamhoo.ipswitcher\config.json`
+- 安装版：`%APPDATA%\com.jamhoo.ipswitcherpro\config.json`
 
 常用 DNS 页内可以编辑厂商预置、添加和编辑自定义条目。编辑厂商条目时，完整厂商清单会写入 `dns_presets`；自定义条目仍保存在 `custom_dns_profiles`。保存条目只更新清单，需要点击「应用」才会更改网卡 DNS。
 
@@ -97,7 +99,7 @@ npm run app:build
 
 ## 下载产物
 
-最新版本见 [Releases](https://github.com/colour008/ipswitcher/releases)，当前 v2.4.3 产物如下：
+Pro 版 Release 见 [ipswitcher-pro](https://github.com/colour008/ipswitcher-pro/releases)；lite 线 v2.4.3 历史产物如下（仓库 [ipswitcher](https://github.com/colour008/ipswitcher/releases)），Pro v2.5.0 打包后在 Pro Release 页发布：
 
 | 产物 | 文件 | 说明 |
 | --- | --- | --- |
@@ -105,7 +107,14 @@ npm run app:build
 | 绿色便携版 | [IPSwitcher_v2.4.3_portable.zip](https://github.com/colour008/ipswitcher/releases/download/v2.4.3/IPSwitcher_v2.4.3_portable.zip) | 解压即用，配置保存在程序同级目录 |
 | 免安装单文件 | [IPSwitcher.exe](https://github.com/colour008/ipswitcher/releases/download/v2.4.3/IPSwitcher.exe) | 单文件可执行程序 |
 
-## 路线图
+## 版本产品线
+
+项目自 v2.5.0 起分为 **Pro** 与 **lite** 两条维护线：
+
+- **Pro 版（当前开发线，分支 `pro/2.5.0`）**：在 lite 常用功能基础上，加入内置诊断终端、本机状态监控、网卡识别增强、侧边栏折叠等较多新功能；后续功能持续增加，安装包体积与系统资源占用可能随之增大。下列后续规划均属于 Pro 版开发内容。
+- **lite 版（停留在 v2.4.3）**：仅保留网卡 IP/DNS 切换等常用功能，后续只维护发现的已知问题，不再新增功能。
+
+## Pro 版后续规划
 
 **基础体验**
 
