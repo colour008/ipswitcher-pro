@@ -2,8 +2,6 @@ import { createApp } from "vue";
 import {
 	ElBadge,
 	ElButton,
-	ElColorPicker,
-	ElColorPickerPanel,
 	ElDescriptions,
 	ElDescriptionsItem,
 	ElDialog,
@@ -13,7 +11,6 @@ import {
 	ElInput,
 	ElInputNumber,
 	ElOption,
-	ElPopover,
 	ElRadio,
 	ElRadioButton,
 	ElRadioGroup,
@@ -26,14 +23,11 @@ import {
 } from "element-plus";
 import "element-plus/es/components/badge/style/css";
 import "element-plus/es/components/button/style/css";
-import "element-plus/es/components/color-picker/style/css";
-import "element-plus/es/components/color-picker-panel/style/css";
 import "element-plus/es/components/descriptions/style/css";
 import "element-plus/es/components/dialog/style/css";
 import "element-plus/es/components/form/style/css";
 import "element-plus/es/components/input/style/css";
 import "element-plus/es/components/input-number/style/css";
-import "element-plus/es/components/popover/style/css";
 import "element-plus/es/components/message/style/css";
 import "element-plus/es/components/message-box/style/css";
 import "element-plus/es/components/radio/style/css";
@@ -53,8 +47,6 @@ const app = createApp(App);
 [
 	ElBadge,
 	ElButton,
-	ElColorPicker,
-	ElColorPickerPanel,
 	ElDescriptions,
 	ElDescriptionsItem,
 	ElDialog,
@@ -64,7 +56,6 @@ const app = createApp(App);
 	ElInput,
 	ElInputNumber,
 	ElOption,
-	ElPopover,
 	ElRadio,
 	ElRadioButton,
 	ElRadioGroup,

@@ -132,8 +132,11 @@ export const saveConfig = (
   config: AppConfig,
   trafficMonitorEnabled?: boolean,
   systemStatusEnabled?: boolean,
+  interfaceAnimationsEnabled?: boolean,
 ) =>
-  invoke<void>("save_config_cmd", { config, trafficMonitorEnabled, systemStatusEnabled });
+  invoke<void>("save_config_cmd", {
+    config, trafficMonitorEnabled, systemStatusEnabled, interfaceAnimationsEnabled,
+  });
 
 export const onTrafficMonitorChanged = (cb: (enabled: boolean) => void) =>
   listen<boolean>("traffic-monitor-changed", (e) => cb(e.payload));

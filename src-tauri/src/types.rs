@@ -129,6 +129,9 @@ pub struct AppConfig {
     /// 是否监控流量（缺省 true），同时控制主窗口和挂件
     #[serde(default)]
     pub traffic_monitor_enabled: Option<bool>,
+    /// 是否开启界面动效（缺省关闭），同时控制主窗口和挂件
+    #[serde(default)]
+    pub interface_animations_enabled: Option<bool>,
     /// 是否采集并展示本机状态（缺省 true）；关闭后后台停止采样
     #[serde(default)]
     pub system_status_enabled: Option<bool>,

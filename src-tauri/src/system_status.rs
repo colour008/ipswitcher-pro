@@ -347,24 +347,29 @@ mod win {
 
     /// 执行一轮完整采样，写入快照。
     pub(crate) fn snapshot(cpu: &mut CpuSample, gpu: &mut GpuMonitor) -> SystemStatus {
+        static IDENTITY: std::sync::OnceLock<SystemStatus> = std::sync::OnceLock::new();
+        let identity = IDENTITY.get_or_init(|| {
+            let (os_name, os_family) = os_info();
+            SystemStatus {
+                host_name: computer_name(),
+                os_name,
+                os_family,
+                cpu_name: cpu_name(),
+                gpu_name: gpu_name(),
+                ..SystemStatus::default()
+            }
+        });
         let cpu_usage = sample_cpu(cpu);
-        let cpu_name = cpu_name();
         let (mem_used, mem_total) = sample_memory();
         let disks = sample_disks();
         let gpu_usage = gpu.sample();
-        let gpu_name = gpu_name();
-        let (os_name, os_family) = os_info();
         SystemStatus {
-            host_name: computer_name(),
-            os_name,
-            os_family,
             cpu_usage,
-            cpu_name,
             mem_used,
             mem_total,
-            gpu_name,
             gpu_usage,
             disks,
+            ..identity.clone()
         }
     }
 }
@@ -386,6 +391,11 @@ pub fn spawn_system_monitor(cache: SystemStatusCache) {
                 // CPU 占用需要两次采样之间的差值：先取基线，间隔后再算占用
                 win::sample_cpu(&mut cpu);
                 std::thread::sleep(Duration::from_millis(400));
+                if !cache.enabled.load(Ordering::Relaxed)
+                    || !cache.active.load(Ordering::Relaxed)
+                {
+                    continue;
+                }
                 let snapshot = win::snapshot(&mut cpu, &mut gpu);
                 if let Ok(mut guard) = cache.snapshot.lock() {
                     *guard = snapshot;

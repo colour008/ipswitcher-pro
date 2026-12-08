@@ -40,11 +40,11 @@ import AdapterList from '@/components/AdapterList.vue';
 import TrafficMonitor from '@/components/TrafficMonitor.vue';
 import SystemStatus from '@/components/SystemStatus.vue';
 import AdapterDetail from '@/components/AdapterDetail.vue';
-import CustomColorEntry from '@/components/CustomColorEntry.vue';
 import CompactTooltip from '@/components/CompactTooltip.vue';
 import wechatDonationQr from '@/assets/donation/wechat-qr.png';
 import alipayDonationQr from '@/assets/donation/alipay-qr.png';
 import catAnimation from '@/assets/cat-animation.svg';
+import supportCat from '@/assets/support-cat.svg';
 
 import {
   Setting,
@@ -68,6 +68,7 @@ const Diagnostics = defineAsyncComponent(() => import('@/components/Diagnostics.
 const CommonDns = defineAsyncComponent(() => import('@/components/CommonDns.vue'));
 const NetworkScan = defineAsyncComponent(() => import('@/components/NetworkScan.vue'));
 const UpdateDialog = defineAsyncComponent(() => import('@/components/UpdateDialog.vue'));
+const CustomColorEntry = defineAsyncComponent(() => import('@/components/CustomColorEntry.vue'));
 
 const admin = ref(false);
 const appVersion = __APP_VERSION__;
@@ -88,6 +89,13 @@ function adapterDescription(name: string): string {
 const closeAction = ref<'exit' | 'tray'>('tray');
 const widgetVisible = ref(true);
 const trafficMonitorEnabled = ref(true);
+const interfaceAnimationsEnabled = ref(false);
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const prefersReducedMotion = ref(reducedMotion.matches);
+
+function syncReducedMotion() {
+  prefersReducedMotion.value = reducedMotion.matches;
+}
 const savedTrafficMonitorEnabled = ref<boolean>();
 const systemStatusEnabled = ref(true);
 const savedSystemStatusEnabled = ref<boolean>();
@@ -178,9 +186,14 @@ const windowShown = ref(true);
 const windowMinimized = ref(false);
 const pageVisible = ref(!document.hidden);
 const monitoringActive = computed(() => windowShown.value && pageVisible.value && !windowMinimized.value);
+const animationsActive = computed(() => monitoringActive.value
+    && appConfig.value.interface_animations_enabled === true && !prefersReducedMotion.value);
 
-// 窗口最小化/隐藏时同步暂停后端本机状态采样，恢复可见后继续
-watch(monitoringActive, (active) => {
+const systemStatusVisible = computed(() => monitoringActive.value &&
+    (!sidebarCollapsed.value || openCard.value === 'system'));
+
+// 只有本机状态卡片可见时才需要后端采样。
+watch(systemStatusVisible, (active) => {
   void setSystemStatusActive(active).catch(() => undefined);
 }, { immediate: true });
 const windowMaximized = ref(false);
@@ -426,6 +439,8 @@ async function minimizeMain() {
 }
 
 onMounted(async () => {
+  reducedMotion.addEventListener('change', syncReducedMotion);
+  syncReducedMotion();
   document.addEventListener('visibilitychange', onPageVisibilityChanged);
   document.addEventListener('pointerdown', onDocPointerDown, true);
   document.addEventListener('keydown', onDocKeydown);
@@ -451,6 +466,7 @@ onMounted(async () => {
       void getConfig()
           .then((cfg) => {
             appConfig.value.theme = cfg.theme;
+            appConfig.value.interface_animations_enabled = cfg.interface_animations_enabled;
             applyTheme(cfg.theme === 'light' ? 'light' : 'dark');
           })
           .catch(() => undefined);
@@ -557,6 +573,7 @@ onUnmounted(() => {
   }
   document.removeEventListener('pointerdown', onDocPointerDown, true);
   document.removeEventListener('keydown', onDocKeydown);
+  reducedMotion.removeEventListener('change', syncReducedMotion);
   document.removeEventListener('visibilitychange', onPageVisibilityChanged);
   window.removeEventListener('resize', updateSettingsPosition);
   if (windowStateSyncTimer) clearTimeout(windowStateSyncTimer);
@@ -569,6 +586,7 @@ async function openSettings() {
       appConfig.value.close_action === 'exit' ? 'exit' : 'tray';
   widgetVisible.value = appConfig.value.widget_visible ?? true;
   trafficMonitorEnabled.value = savedTrafficMonitorEnabled.value ?? true;
+  interfaceAnimationsEnabled.value = appConfig.value.interface_animations_enabled ?? false;
   systemStatusEnabled.value = savedSystemStatusEnabled.value ?? true;
   terminalFont.value = appConfig.value.terminal_font ?? '';
   terminalFontSize.value = Math.min(24, Math.max(10, appConfig.value.terminal_font_size ?? 12));
@@ -620,6 +638,8 @@ async function saveDefaultAdapter() {
       ? undefined : trafficMonitorEnabled.value;
   const systemChange = systemStatusEnabled.value === (savedSystemStatusEnabled.value ?? true)
       ? undefined : systemStatusEnabled.value;
+  const animationChange = interfaceAnimationsEnabled.value === (appConfig.value.interface_animations_enabled ?? false)
+      ? undefined : interfaceAnimationsEnabled.value;
   const changes = {
     default_adapter: defaultAdapter.value || null,
     close_action: closeAction.value,
@@ -631,7 +651,8 @@ async function saveDefaultAdapter() {
     terminal_cursor_color: cursorColor.value || null,
   };
   try {
-    await saveConfig({ ...appConfig.value, ...changes }, trafficChange, systemChange);
+    await saveConfig({ ...appConfig.value, ...changes }, trafficChange, systemChange, animationChange);
+    if (animationChange !== undefined) appConfig.value.interface_animations_enabled = animationChange;
     Object.assign(appConfig.value, changes);
     if (systemChange !== undefined) {
       savedSystemStatusEnabled.value = systemChange;
@@ -807,7 +828,7 @@ function onUpdateSnoozed(snoozed: boolean) {
                 :aria-expanded="supportPopoverVisible"
                 aria-label="支持作者"
                 @click.stop="toggleSupportPopover">
-              <img class="support-cat-icon" :src="catAnimation" alt="支持作者" aria-hidden="true" />
+              <img class="support-cat-icon" :src="animationsActive ? catAnimation : supportCat" alt="" aria-hidden="true" />
             </el-button>
           </el-tooltip>
           <el-tooltip
@@ -879,8 +900,8 @@ function onUpdateSnoozed(snoozed: boolean) {
               @refresh="refreshAdapterList()"
               @toggle-collapse="toggleSidebarCollapse" />
           <template v-if="!sidebarCollapsed">
-            <SystemStatus v-if="savedSystemStatusEnabled" :active="monitoringActive" />
-            <TrafficMonitor v-if="savedTrafficMonitorEnabled" :active="monitoringActive" />
+            <SystemStatus v-if="savedSystemStatusEnabled" :active="monitoringActive" :animate="animationsActive" />
+            <TrafficMonitor v-if="savedTrafficMonitorEnabled" :active="monitoringActive" :animate="animationsActive" />
           </template>
 
           <!-- 折叠态窄栏：展开按钮 → 分隔线 → 三卡片入口 -->
@@ -925,10 +946,10 @@ function onUpdateSnoozed(snoozed: boolean) {
                   :collapsed="false"
                   @refresh="refreshAdapterList()"
                   @toggle-collapse="closeSidebarCard" />
-              <SystemStatus v-else-if="openCard === 'system' && savedSystemStatusEnabled" :active="monitoringActive" />
+              <SystemStatus v-else-if="openCard === 'system' && savedSystemStatusEnabled" :active="monitoringActive" :animate="animationsActive" />
               <TrafficMonitor
                   v-else-if="openCard === 'traffic' && savedTrafficMonitorEnabled"
-                  :active="monitoringActive" />
+                  :active="monitoringActive" :animate="animationsActive" />
             </div>
           </Transition>
 
@@ -1039,6 +1060,16 @@ function onUpdateSnoozed(snoozed: boolean) {
                 <span class="settings-row-text">本机状态</span>
                 <el-switch v-model="systemStatusEnabled" size="small" aria-label="本机状态" class="settings-row-control" />
               </div>
+            </div>
+            <div class="settings-row settings-animation-row">
+              <div>
+                <span>界面动画</span>
+                <div class="settings-animation-description">
+                  开启后显示标题栏猫咪、仪表和流量曲线动效。
+                </div>
+              </div>
+              <el-switch v-model="interfaceAnimationsEnabled" size="small"
+                         aria-label="界面动画" />
             </div>
           </section>
 
@@ -1280,6 +1311,15 @@ function onUpdateSnoozed(snoozed: boolean) {
 }
 .header-right :deep(.support-cat-trigger.el-button:hover) {
   background: transparent !important;
+}
+.settings-animation-row {
+  justify-content: space-between;
+  gap: 12px;
+}
+.settings-animation-description {
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 11px;
 }
 .support-cat-icon {
   display: block;

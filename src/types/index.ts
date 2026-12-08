@@ -87,6 +87,7 @@ export interface AppConfig {
   autostart?: boolean | null;
   widget_visible?: boolean | null;
   traffic_monitor_enabled?: boolean | null;
+  interface_animations_enabled?: boolean | null;
   /** 是否采集并展示本机状态（CPU/内存/GPU/磁盘），缺省 true */
   system_status_enabled?: boolean | null;
   widget_adapter?: string | null;

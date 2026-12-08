@@ -22,6 +22,7 @@ const term = shallowRef<Terminal | null>(null);
 const fit = shallowRef<FitAddon | null>(null);
 const ptyId = ref('');
 const alive = ref(false);
+let disposed = false;
 
 let resizeObserver: ResizeObserver | null = null;
 let themeObserver: MutationObserver | null = null;
@@ -185,11 +186,16 @@ function applyTheme() {
 }
 
 async function ensureSession() {
-  if (alive.value) return;
-  ptyId.value = crypto.randomUUID();
+  if (alive.value || disposed) return;
+  const sessionId = crypto.randomUUID();
+  ptyId.value = sessionId;
   const cols = term.value?.cols ?? 80;
   const rows = term.value?.rows ?? 24;
-  await ptyStart(ptyId.value, cols, rows);
+  await ptyStart(sessionId, cols, rows);
+  if (disposed) {
+    await ptyStop(sessionId);
+    return;
+  }
   alive.value = true;
   if (term.value && (term.value.cols !== cols || term.value.rows !== rows)) {
     void ptyResize(ptyId.value, term.value.cols, term.value.rows);
@@ -408,7 +414,9 @@ async function init() {
         void ptyStop(p.pty_id);
       }),
   );
-  await ensureSession().catch((e) => ElMessage.error(`终端启动失败：${e}`));
+  await ensureSession().catch((e) => {
+    if (!disposed) ElMessage.error(`终端启动失败：${e}`);
+  });
 }
 
 function stopPolling() {
@@ -548,12 +556,15 @@ defineExpose({
 onMounted(() => void init());
 
 onUnmounted(() => {
+  disposed = true;
   resizeObserver?.disconnect();
   themeObserver?.disconnect();
   if (readyTimer) clearTimeout(readyTimer);
   stopPolling();
   if (alive.value) void ptyStop(ptyId.value);
   term.value?.dispose();
+  term.value = null;
+  fit.value = null;
 });
 </script>
 

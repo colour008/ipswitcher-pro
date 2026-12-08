@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Cpu } from '@element-plus/icons-vue';
 import { getSystemStatus } from '@/api/ipc';
 import type { DiskUsage, SystemStatus } from '@/types';
 
 /// 流量监控关闭时，卡片向下扩展占满剩余空间
-const props = defineProps<{ expand?: boolean; active?: boolean }>();
+const props = defineProps<{ expand?: boolean; active?: boolean; animate?: boolean }>();
 
 const status = ref<SystemStatus | null>(null);
 let timer: number | undefined;
@@ -68,7 +68,7 @@ function ringOffset(value: number): number {
   return CIRC * (1 - p / 100);
 }
 
-/// 多盘时才循环滚动；单盘静止展示
+const motionActive = computed(() => props.animate && props.active !== false);
 const scrollable = () => (status.value?.disks?.length ?? 0) > 1;
 
 /// 表盘副标题（CPU / GPU 型号、内存用量）是否溢出本格宽度，溢出才循环滚动
@@ -79,28 +79,30 @@ const cpuOverflow = ref(false);
 const gpuOverflow = ref(false);
 const memOverflow = ref(false);
 
-function measureSubs() {
-  requestAnimationFrame(() => {
-    if (cpuSub.value) {
-      cpuOverflow.value = cpuSub.value.scrollWidth > cpuSub.value.clientWidth + 1;
-    }
-    if (gpuSub.value) {
-      gpuOverflow.value = gpuSub.value.scrollWidth > gpuSub.value.clientWidth + 1;
-    }
-    if (memSub.value) {
-      memOverflow.value = memSub.value.scrollWidth > memSub.value.clientWidth + 1;
-    }
-  });
+function hasOverflow(container: HTMLElement | null) {
+  const text = container?.querySelector<HTMLElement>('.sub-text');
+  return !!(container && text && text.scrollWidth > container.clientWidth + 1);
 }
 
-watch(status, measureSubs);
+watch([cpuSub, gpuSub, memSub], ([cpu, gpu, mem], _, onCleanup) => {
+  const items = [[cpu, cpuOverflow], [gpu, gpuOverflow], [mem, memOverflow]] as const;
+  const observer = new ResizeObserver(() => {
+    for (const [container, overflow] of items) {
+      if (container) overflow.value = hasOverflow(container);
+    }
+  });
+  for (const [container] of items) {
+    if (!container) continue;
+    observer.observe(container);
+  }
+  onCleanup(() => observer.disconnect());
+}, { flush: 'post' });
 
 onMounted(() => {
   if (props.active !== false) {
     void refresh();
     startTimer();
   }
-  requestAnimationFrame(measureSubs);
 });
 
 onBeforeUnmount(stopTimer);
@@ -116,7 +118,7 @@ watch(() => props.active, (active) => {
 </script>
 
 <template>
-  <section class="sys-status" :class="{ 'is-expanded': props.expand }">
+  <section class="sys-status" :class="{ 'is-expanded': props.expand, 'has-motion': motionActive }">
     <header class="sys-head">
       <span class="sys-title">
         本机状态<template v-if="status?.host_name">（{{ status.host_name }}）</template>
@@ -175,10 +177,10 @@ watch(() => props.active, (active) => {
               class="gauge-sub"
               :class="{ 'is-scroll': cpuOverflow }"
               :title="status.cpu_name"
-            >
+              :tabindex="motionActive && cpuOverflow ? 0 : undefined">
               <div class="sub-track">
                 <span class="sub-text">{{ status.cpu_name || '—' }}</span>
-                <span v-if="cpuOverflow" class="sub-text" aria-hidden="true">{{ status.cpu_name || '—' }}</span>
+                <span v-if="motionActive && cpuOverflow" class="sub-text" aria-hidden="true">{{ status.cpu_name || '—' }}</span>
               </div>
             </div>
           </div>
@@ -220,10 +222,10 @@ watch(() => props.active, (active) => {
               class="gauge-sub"
               :class="{ 'is-scroll': gpuOverflow }"
               :title="status.gpu_name"
-            >
+              :tabindex="motionActive && gpuOverflow ? 0 : undefined">
               <div class="sub-track">
                 <span class="sub-text">{{ status.gpu_name || '—' }}</span>
-                <span v-if="gpuOverflow" class="sub-text" aria-hidden="true">{{ status.gpu_name || '—' }}</span>
+                <span v-if="motionActive && gpuOverflow" class="sub-text" aria-hidden="true">{{ status.gpu_name || '—' }}</span>
               </div>
             </div>
           </div>
@@ -256,10 +258,10 @@ watch(() => props.active, (active) => {
               </span>
               <span class="gauge-label">内存</span>
             </span>
-            <div ref="memSub" class="gauge-sub" :class="{ 'is-scroll': memOverflow }">
+            <div ref="memSub" class="gauge-sub" :class="{ 'is-scroll': memOverflow }" :tabindex="motionActive && memOverflow ? 0 : undefined">
               <div class="sub-track">
                 <span class="sub-text">{{ fmtBytes(status.mem_used) }} / {{ fmtBytes(status.mem_total) }}</span>
-                <span v-if="memOverflow" class="sub-text" aria-hidden="true">{{ fmtBytes(status.mem_used) }} / {{ fmtBytes(status.mem_total) }}</span>
+                <span v-if="motionActive && memOverflow" class="sub-text" aria-hidden="true">{{ fmtBytes(status.mem_used) }} / {{ fmtBytes(status.mem_total) }}</span>
               </div>
             </div>
           </div>
@@ -277,9 +279,10 @@ watch(() => props.active, (active) => {
           </svg>
         </span>
         <span class="metric-label">磁盘</span>
-        <div class="disk-marquee">
+        <div class="disk-marquee" :tabindex="scrollable() ? 0 : undefined"
+             role="region" aria-label="磁盘使用情况">
           <div class="disk-track" :class="{ 'is-static': !scrollable() }">
-            <template v-for="copy in [0, 1]" :key="copy">
+            <template v-for="copy in (motionActive && scrollable() ? [0, 1] : [0])" :key="copy">
               <div
                 v-for="d in status.disks"
                 :key="`${copy}-${d.name}`"
@@ -474,6 +477,8 @@ html:not(.dark) .ring-track {
   stroke: var(--success);
   stroke-width: 5;
   stroke-linecap: round;
+}
+.has-motion .ring-value {
   transition: stroke-dashoffset 0.5s ease, stroke 0.2s ease;
 }
 
@@ -534,20 +539,29 @@ html.dark .ring-value.warning {
 }
 
 .sub-track {
-  display: inline-flex;
-  width: max-content;
+  display: block;
 }
 
 .sub-text {
+  display: block;
+  overflow: hidden;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.gauge-sub.is-scroll .sub-text {
-  margin-right: 12px;
+.sub-text[aria-hidden="true"] {
+  display: none;
 }
 
-.gauge-sub.is-scroll .sub-track {
+.has-motion .gauge-sub.is-scroll:is(:hover, :focus-visible) .sub-track {
+  display: inline-flex;
+  width: max-content;
   animation: sub-scroll 10s linear infinite;
+}
+
+.has-motion .gauge-sub.is-scroll:is(:hover, :focus-visible) .sub-text {
+  display: block;
+  margin-right: 12px;
 }
 
 @keyframes sub-scroll {
@@ -564,17 +578,28 @@ html.dark .ring-value.warning {
 .disk-marquee {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .disk-track {
   display: inline-flex;
   width: max-content;
-  animation: disk-scroll 18s linear infinite;
 }
 
-.disk-track.is-static {
-  animation: none;
+.disk-item[aria-hidden="true"] {
+  display: none;
+}
+
+.has-motion .disk-marquee:has(.disk-track:not(.is-static)):is(:hover, :focus-visible) {
+  overflow: clip;
+}
+
+.has-motion .disk-marquee:is(:hover, :focus-visible) .disk-item[aria-hidden="true"] {
+  display: inline-flex;
+}
+.has-motion .disk-marquee:is(:hover, :focus-visible) .disk-track:not(.is-static) {
+  animation: disk-scroll 18s linear infinite;
 }
 
 .disk-item {
@@ -618,13 +643,6 @@ html.dark .ring-value.warning {
 @keyframes disk-scroll {
   to {
     transform: translateX(-50%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .disk-track,
-  .sub-track {
-    animation: none;
   }
 }
 

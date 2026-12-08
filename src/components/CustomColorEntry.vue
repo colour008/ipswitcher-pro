@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from 'vue';
 import { ElButton, ElColorPickerPanel, ElInput, ElPopover } from 'element-plus';
+import 'element-plus/es/components/color-picker-panel/style/css';
+import 'element-plus/es/components/popover/style/css';
 import { EditPen } from '@element-plus/icons-vue';
 import CompactTooltip from './CompactTooltip.vue';
 
