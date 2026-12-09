@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "IPSwitcher Pro",
-  "version": "2.5.1",
+  "version": "2.5.2",
   "identifier": "com.jamhoo.ipswitcherpro",
   "build": {
     "frontendDist": "../dist",

@@ -18,6 +18,7 @@ import type {
   DnsCustomItem,
   IspDnsInfo,
   SystemStatus,
+  SocketCounts,
 } from "@/types";
 
 export const listAdapters = (force: boolean) =>
@@ -228,6 +229,7 @@ export const listSystemFonts = () => invoke<string[]>("list_system_fonts");
 
 /** 读取后台采样线程最近一次的本机系统状态快照 */
 export const getSystemStatus = () => invoke<SystemStatus>("get_system_status");
+export const getSocketCounts = () => invoke<SocketCounts>("get_socket_counts");
 
 /** 同步本机状态采集的运行态激活：窗口最小化/隐藏时暂停，可见时恢复 */
 export const setSystemStatusActive = (active: boolean) =>

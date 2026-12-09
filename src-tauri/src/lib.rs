@@ -355,7 +355,7 @@ fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let traffic_monitor = CheckMenuItem::with_id(
         app,
         "traffic-monitor",
-        "流量监控",
+        "网络监控",
         true,
         startup_cfg.traffic_monitor_enabled.unwrap_or(true),
         None::<&str>,
@@ -414,7 +414,7 @@ fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                     Ok(()) => publish_traffic_monitor_enabled(app, enabled),
                     Err(error) => {
                         let _ = app.state::<TrafficMonitorMenu>().0.set_checked(previous);
-                        eprintln!("切换流量监控失败：{error}");
+                        eprintln!("切换网络监控失败：{error}");
                     }
                 }
             }
@@ -571,6 +571,7 @@ pub fn run() {
             pty::pty_has_child,
             fonts::list_system_fonts,
             system_status::get_system_status,
+            system_status::get_socket_counts,
             system_status::set_system_status_active,
             scanner::list_scan_subnets,
             scanner::run_host_scan,

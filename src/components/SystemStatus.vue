@@ -4,7 +4,7 @@ import { Cpu } from '@element-plus/icons-vue';
 import { getSystemStatus } from '@/api/ipc';
 import type { DiskUsage, SystemStatus } from '@/types';
 
-/// 流量监控关闭时，卡片向下扩展占满剩余空间
+/// 网络监控关闭时，卡片向下扩展占满剩余空间
 const props = defineProps<{ expand?: boolean; active?: boolean; animate?: boolean }>();
 
 const status = ref<SystemStatus | null>(null);
@@ -69,7 +69,25 @@ function ringOffset(value: number): number {
 }
 
 const motionActive = computed(() => props.animate && props.active !== false);
-const scrollable = () => (status.value?.disks?.length ?? 0) > 1;
+const diskMarquee = ref<HTMLElement | null>(null);
+const diskTrack = ref<HTMLElement | null>(null);
+const diskOverflow = ref(false);
+const diskScrolling = computed(() => props.active !== false && diskOverflow.value);
+
+watch([diskMarquee, diskTrack], ([marquee, track], _, onCleanup) => {
+  const content = track?.firstElementChild;
+  if (!marquee || !content) {
+    diskOverflow.value = false;
+    return;
+  }
+  const observer = new ResizeObserver(() => {
+    // 只量第一组，避免滚动所用的副本影响判断。
+    diskOverflow.value = content.getBoundingClientRect().width > marquee.clientWidth + 1;
+  });
+  observer.observe(marquee);
+  observer.observe(content);
+  onCleanup(() => observer.disconnect());
+}, { flush: 'post' });
 
 /// 表盘副标题（CPU / GPU 型号、内存用量）是否溢出本格宽度，溢出才循环滚动
 const cpuSub = ref<HTMLElement | null>(null);
@@ -268,7 +286,7 @@ watch(() => props.active, (active) => {
         </div>
       </div>
 
-      <!-- 磁盘：单行，多盘循环滚动 -->
+      <!-- 磁盘：单行，溢出时循环滚动 -->
       <div class="metric-row sys-disk">
         <span class="metric-icon icon-disk">
           <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
@@ -279,21 +297,20 @@ watch(() => props.active, (active) => {
           </svg>
         </span>
         <span class="metric-label">磁盘</span>
-        <div class="disk-marquee" :tabindex="scrollable() ? 0 : undefined"
-             role="region" aria-label="磁盘使用情况">
-          <div class="disk-track" :class="{ 'is-static': !scrollable() }">
-            <template v-for="copy in (motionActive && scrollable() ? [0, 1] : [0])" :key="copy">
+        <div ref="diskMarquee" class="disk-marquee" :class="{ 'is-scrolling': diskScrolling }"
+             :tabindex="diskOverflow ? 0 : undefined" role="region" aria-label="磁盘使用情况">
+          <div ref="diskTrack" class="disk-track">
+            <div v-for="copy in (diskScrolling ? [0, 1] : [0])" :key="copy" class="disk-group" :aria-hidden="copy === 1">
               <div
                 v-for="d in status.disks"
                 :key="`${copy}-${d.name}`"
                 class="disk-item"
-                :aria-hidden="copy === 1"
               >
                 <span class="disk-name">{{ d.name }}</span>
                 <span class="disk-size">{{ fmtBytes(d.used) }} / {{ fmtBytes(d.total) }}</span>
                 <span class="disk-pct" :class="toneClass(diskPct(d))">{{ diskPct(d) }}%</span>
               </div>
-            </template>
+            </div>
           </div>
         </div>
       </div>
@@ -479,7 +496,7 @@ html:not(.dark) .ring-track {
   stroke-linecap: round;
 }
 .has-motion .ring-value {
-  transition: stroke-dashoffset 0.5s ease, stroke 0.2s ease;
+  transition: stroke-dashoffset 0.24s ease-out, stroke 0.2s ease;
 }
 
 .ring-value.warning {
@@ -583,30 +600,40 @@ html.dark .ring-value.warning {
 }
 
 .disk-track {
+  --disk-gap: 18px;
   display: inline-flex;
   width: max-content;
+  gap: var(--disk-gap);
 }
 
-.disk-item[aria-hidden="true"] {
+.disk-group {
+  display: flex;
+  flex: none;
+  gap: var(--disk-gap);
+}
+
+.disk-group[aria-hidden="true"] {
   display: none;
 }
 
-.has-motion .disk-marquee:has(.disk-track:not(.is-static)):is(:hover, :focus-visible) {
-  overflow: clip;
-}
+@media (prefers-reduced-motion: no-preference) {
+  .disk-marquee.is-scrolling {
+    overflow: clip;
+  }
 
-.has-motion .disk-marquee:is(:hover, :focus-visible) .disk-item[aria-hidden="true"] {
-  display: inline-flex;
-}
-.has-motion .disk-marquee:is(:hover, :focus-visible) .disk-track:not(.is-static) {
-  animation: disk-scroll 18s linear infinite;
+  .disk-marquee.is-scrolling .disk-group[aria-hidden="true"] {
+    display: flex;
+  }
+
+  .disk-marquee.is-scrolling .disk-track {
+    animation: disk-scroll 18s linear infinite;
+  }
 }
 
 .disk-item {
   display: inline-flex;
   align-items: baseline;
   gap: 5px;
-  margin-right: 18px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -642,7 +669,7 @@ html.dark .ring-value.warning {
 
 @keyframes disk-scroll {
   to {
-    transform: translateX(-50%);
+    transform: translateX(calc(-50% - var(--disk-gap) / 2));
   }
 }
 

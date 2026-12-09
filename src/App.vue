@@ -43,8 +43,6 @@ import AdapterDetail from '@/components/AdapterDetail.vue';
 import CompactTooltip from '@/components/CompactTooltip.vue';
 import wechatDonationQr from '@/assets/donation/wechat-qr.png';
 import alipayDonationQr from '@/assets/donation/alipay-qr.png';
-import catAnimation from '@/assets/cat-animation.svg';
-import supportCat from '@/assets/support-cat.svg';
 
 import {
   Setting,
@@ -52,9 +50,7 @@ import {
   Moon,
   Refresh,
   Monitor,
-  Timer,
   DataLine,
-  Cpu,
   Connection,
   Close,
   Minus,
@@ -154,7 +150,7 @@ const openCard = ref<SidebarCardId | null>(null);
 const sidebarCards: { id: SidebarCardId; label: string; icon: Component }[] = [
   { id: 'adapters', label: '网卡列表', icon: Connection },
   { id: 'system', label: '本机状态', icon: Monitor },
-  { id: 'traffic', label: '流量监控', icon: DataLine },
+  { id: 'traffic', label: '网络监控', icon: DataLine },
 ];
 
 /// 未启用的监控卡片，窄栏不展示其入口
@@ -803,10 +799,7 @@ function onUpdateSnoozed(snoozed: boolean) {
             <template #content>
               <div class="support-donation-content" role="dialog" aria-label="支持作者">
                 <div class="support-donation-heading">
-                  <div>
-                    <strong>☕ 请作者喝杯咖啡</strong>
-                    <span>感谢支持 IPSwitcher 的开发与维护</span>
-                  </div>
+                  <span>感谢支持 IPSwitcher 的开发与维护🌹</span>
                   <button type="button" aria-label="关闭收款码" @click.stop="closeSupportPopover">×</button>
                 </div>
                 <div class="support-donation-options">
@@ -822,13 +815,13 @@ function onUpdateSnoozed(snoozed: boolean) {
               </div>
             </template>
             <el-button
-                class="titlebar-action-button settings-support-trigger support-cat-trigger"
+                class="titlebar-action-button settings-support-trigger"
                 text
                 aria-haspopup="dialog"
                 :aria-expanded="supportPopoverVisible"
                 aria-label="支持作者"
                 @click.stop="toggleSupportPopover">
-              <img class="support-cat-icon" :src="animationsActive ? catAnimation : supportCat" alt="" aria-hidden="true" />
+              <span class="support-battery-icon" aria-hidden="true">🎁</span>
             </el-button>
           </el-tooltip>
           <el-tooltip
@@ -1046,30 +1039,21 @@ function onUpdateSnoozed(snoozed: boolean) {
             </div>
             <div class="settings-toggle-list">
               <div class="settings-row settings-toggle-row">
-                <span class="settings-row-icon"><el-icon><Monitor /></el-icon></span>
                 <span class="settings-row-text">桌面挂件</span>
-                <el-switch v-model="widgetVisible" size="small" class="settings-row-control" />
+                <el-switch v-model="widgetVisible" size="small" aria-label="桌面挂件" class="settings-row-control" />
+              </div>
+              <div class="settings-row settings-toggle-row" title="开启后显示仪表和流量曲线动效。">
+                <span class="settings-row-text">界面动画</span>
+                <el-switch v-model="interfaceAnimationsEnabled" size="small" aria-label="界面动画" class="settings-row-control" />
               </div>
               <div class="settings-row settings-toggle-row">
-                <span class="settings-row-icon"><el-icon><DataLine /></el-icon></span>
-                <span class="settings-row-text">流量监控</span>
-                <el-switch v-model="trafficMonitorEnabled" size="small" aria-label="流量监控" class="settings-row-control" />
+                <span class="settings-row-text">网络监控</span>
+                <el-switch v-model="trafficMonitorEnabled" size="small" aria-label="网络监控" class="settings-row-control" />
               </div>
               <div class="settings-row settings-toggle-row">
-                <span class="settings-row-icon"><el-icon><Cpu /></el-icon></span>
                 <span class="settings-row-text">本机状态</span>
                 <el-switch v-model="systemStatusEnabled" size="small" aria-label="本机状态" class="settings-row-control" />
               </div>
-            </div>
-            <div class="settings-row settings-animation-row">
-              <div>
-                <span>界面动画</span>
-                <div class="settings-animation-description">
-                  开启后显示标题栏猫咪、仪表和流量曲线动效。
-                </div>
-              </div>
-              <el-switch v-model="interfaceAnimationsEnabled" size="small"
-                         aria-label="界面动画" />
             </div>
           </section>
 
@@ -1160,9 +1144,8 @@ function onUpdateSnoozed(snoozed: boolean) {
                 </el-radio-group>
               </span>
               <span class="settings-autostart-inline">
-                <el-icon class="settings-row-icon"><Timer /></el-icon>
                 <span class="settings-row-text">开机自启</span>
-                <el-switch v-model="autostart" size="small" class="settings-row-control" />
+                <el-switch v-model="autostart" size="small" aria-label="开机自启" class="settings-row-control" />
               </span>
             </div>
           </section>
@@ -1276,7 +1259,7 @@ function onUpdateSnoozed(snoozed: boolean) {
   height: 100%;
   display: flex;
   align-items: center;
-  gap: 1px;
+  gap: 3px;
   -webkit-app-region: no-drag;
 }
 .header-right :deep(*) {
@@ -1290,13 +1273,13 @@ function onUpdateSnoozed(snoozed: boolean) {
   line-height: 18px;
 }
 .header-right :deep(.titlebar-action-button.el-button) {
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 34px;
   flex: none;
   margin: 0;
   padding: 0;
   border: 0 !important;
-  border-radius: 0;
+  border-radius: 7px;
   background: transparent !important;
   box-shadow: none !important;
   color: var(--text-secondary);
@@ -1306,32 +1289,32 @@ function onUpdateSnoozed(snoozed: boolean) {
   background: color-mix(in srgb, var(--text-primary) 9%, transparent) !important;
   color: var(--text-primary);
 }
-.header-right :deep(.support-cat-trigger.el-button) {
-  margin-right: 12px;
-}
-.header-right :deep(.support-cat-trigger.el-button:hover) {
-  background: transparent !important;
-}
-.settings-animation-row {
-  justify-content: space-between;
-  gap: 12px;
-}
-.settings-animation-description {
-  margin-top: 3px;
-  color: var(--text-secondary);
-  font-size: 11px;
-}
-.support-cat-icon {
-  display: block;
-  height: 22px;
-  width: auto;
-  object-fit: contain;
+.support-battery-icon {
+  display: grid;
+  position: relative;
+  inset-inline-start: -2px;
+  inset-block-start: -0.5px;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  font-family: 'Segoe UI Emoji', sans-serif;
+  font-size: 15px;
+  line-height: 1;
 }
 .window-controls {
+  position: relative;
   height: 100%;
   display: flex;
   align-items: stretch;
-  margin-left: -1px;
+  margin-inline-start: 6px;
+}
+.window-controls::before {
+  content: '';
+  position: absolute;
+  inset-block: 11px;
+  inset-inline-start: -5px;
+  border-inline-start: 1px solid var(--panel-border);
+  pointer-events: none;
 }
 .window-control {
   width: 44px;

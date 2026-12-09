@@ -145,10 +145,6 @@ html.theme-switching *::after {
 html.theme-switching .switch-thumb {
 	transition: left 0.15s !important;
 }
-html.theme-switching .metric-wave .wave-area,
-html.theme-switching .metric-wave .wave-line {
-	transition: d 0.35s ease !important;
-}
 
 * {
 	box-sizing: border-box;
@@ -345,19 +341,12 @@ body {
 	gap: 8px;
 	margin-bottom: 8px;
 }
-.support-donation-heading > div {
-	display: flex;
-	flex-direction: column;
-	gap: 3px;
-}
-.support-donation-heading strong {
-	color: var(--text-primary);
-	font-size: 11px;
-	font-weight: 650;
-}
 .support-donation-heading span {
-	color: var(--text-secondary);
-	font-size: 9px;
+	color: var(--text-primary);
+	padding: 4px 0 2px 2px;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.4;
 }
 .support-donation-heading button {
 	width: 20px;
@@ -792,11 +781,6 @@ body {
 	font-weight: 500;
 	white-space: nowrap;
 }
-.settings-dialog .settings-autostart-inline .settings-row-icon {
-	width: 18px;
-	height: 18px;
-	font-size: 11px;
-}
 .settings-dialog .settings-close-group {
 	display: flex;
 	align-items: center;
@@ -826,9 +810,9 @@ html:not(.dark) :is(.settings-dialog .settings-close-radios, .form-col .mode-rad
 }
 .settings-dialog .settings-toggle-list {
 	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	column-gap: 40px;
-	margin-top: 1px;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 2px 20px;
+	margin-top: 2px;
 }
 .settings-dialog .settings-toggle-row {
 	flex: none;
@@ -842,14 +826,6 @@ html:not(.dark) :is(.settings-dialog .settings-close-radios, .form-col .mode-rad
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-}
-.settings-dialog .settings-toggle-row .settings-row-icon {
-	width: 18px;
-	height: 18px;
-	font-size: 11px;
-}
-.settings-dialog .settings-toggle-row .settings-row-control {
-	margin-left: 0;
 }
 .settings-dialog .settings-toggle-row .el-switch,
 .settings-dialog .settings-blink-inline .el-switch {

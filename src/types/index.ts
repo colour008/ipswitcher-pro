@@ -315,3 +315,9 @@ export interface SystemStatus {
   gpu_usage: number;
   disks: DiskUsage[];
 }
+
+export interface SocketCounts {
+  tcp_established: number | null;
+  udp_endpoints: number | null;
+  sampled_at_ms: number | null;
+}
