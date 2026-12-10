@@ -99,20 +99,20 @@ npm run app:build
 
 ## 下载产物
 
-Pro 版 Release 见 [ipswitcher-pro](https://github.com/colour008/ipswitcher-pro/releases)，当前 v2.5.0 产物如下：
+Pro 版 Release 见 [ipswitcher-pro](https://github.com/colour008/ipswitcher-pro/releases)，当前 v2.5.3 产物如下：
 
 | 产物 | 文件 | 说明 |
 | --- | --- | --- |
-| NSIS 安装包 | [IPSwitcherPro_2.5.0_x64-setup.exe](https://github.com/colour008/ipswitcher-pro/releases/download/v2.5.0/IPSwitcherPro_2.5.0_x64-setup.exe) | x64 安装包，可选安装路径、创建桌面快捷方式 |
-| 绿色便携版 | [IPSwitcherPro_v2.5.0_portable.zip](https://github.com/colour008/ipswitcher-pro/releases/download/v2.5.0/IPSwitcherPro_v2.5.0_portable.zip) | 解压即用，配置保存在程序同级目录 |
-| 免安装单文件 | [IPSwitcher.exe](https://github.com/colour008/ipswitcher-pro/releases/download/v2.5.0/IPSwitcher.exe) | 单文件可执行程序 |
+| NSIS 安装包 | [IPSwitcherPro_2.5.3_x64-setup.exe](https://github.com/colour008/ipswitcher-pro/releases/download/v2.5.3/IPSwitcherPro_2.5.3_x64-setup.exe) | x64 安装包，可选安装路径、创建桌面快捷方式 |
+| 绿色便携版 | [IPSwitcherPro_v2.5.3_portable.zip](https://github.com/colour008/ipswitcher-pro/releases/download/v2.5.3/IPSwitcherPro_v2.5.3_portable.zip) | 解压即用，配置保存在程序同级目录 |
+| 免安装单文件 | [IPSwitcher.exe](https://github.com/colour008/ipswitcher-pro/releases/download/v2.5.3/IPSwitcher.exe) | 单文件可执行程序 |
 
 ## 版本产品线
 
 项目自 v2.5.0 起分为 **Pro** 与 **lite** 两条维护线：
 
 - **Pro 版（当前开发线，分支 `pro/2.5.0`）**：在 lite 常用功能基础上，加入内置诊断终端、本机状态监控、网卡识别增强、侧边栏折叠等较多新功能；后续功能持续增加，安装包体积与系统资源占用可能随之增大。下列后续规划均属于 Pro 版开发内容。
-- **lite 版（停留在 v2.4.3）**：仅保留网卡 IP/DNS 切换等常用功能，后续只维护发现的已知问题，不再新增功能。
+- **lite 版（停留在 v2.4.6）**：仅保留网卡 IP/DNS 切换等常用功能，后续只维护发现的已知问题，不再新增功能。
 
 ## Pro 版后续规划
 
